@@ -41,6 +41,17 @@ final class ProtectionTests: XCTestCase {
         XCTAssertEqual(level.kind, .takeProfit)
     }
 
+    func testLevelsReadTheCoinsTriggersOnly() throws {
+        let orders = try [
+            #"{"coin": "ETH", "side": "A", "limitPx": "2400", "sz": "1", "oid": 1, "timestamp": 0, "orderType": "Take Profit Market", "reduceOnly": true, "isTrigger": true, "triggerPx": "2500"}"#,
+            #"{"coin": "BTC", "side": "A", "limitPx": "1", "sz": "1", "oid": 2, "timestamp": 0, "orderType": "Stop Market", "reduceOnly": true, "isTrigger": true, "triggerPx": "90000"}"#
+        ].map { try JSONDecoder().decode(OpenOrder.self, from: Data($0.utf8)) }
+
+        XCTAssertEqual(ProtectionLevels(coin: "ETH", orders: orders), ProtectionLevels(takeProfit: 2500))
+        XCTAssertEqual(ProtectionLevels(coin: "BTC", orders: orders), ProtectionLevels(stopLoss: 90000))
+        XCTAssertEqual(ProtectionLevels(coin: "SOL", orders: orders), ProtectionLevels())
+    }
+
     func testLadderMapsPricesTopDownAndBack() {
         let scale = LadderScale(levels: [80, 120], mark: 100)
 

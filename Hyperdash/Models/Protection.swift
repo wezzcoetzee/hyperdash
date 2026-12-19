@@ -37,6 +37,24 @@ enum Protection {
     }
 }
 
+/// The take-profit and stop-loss currently guarding a position, read from its
+/// trigger orders. Nil means no trigger of that kind.
+struct ProtectionLevels: Equatable {
+    let takeProfit: Double?
+    let stopLoss: Double?
+
+    init(takeProfit: Double? = nil, stopLoss: Double? = nil) {
+        self.takeProfit = takeProfit
+        self.stopLoss = stopLoss
+    }
+
+    init(coin: String, orders: [OpenOrder]) {
+        let levels = Protection.existingTriggers(for: coin, in: orders).compactMap(\.protectionLevel)
+        self.init(takeProfit: levels.first { $0.kind == .takeProfit }?.price,
+                  stopLoss: levels.first { $0.kind == .stopLoss }?.price)
+    }
+}
+
 extension OpenOrder {
     /// Hyperliquid labels them "Take Profit Market", "Stop Market" and the
     /// limit variants.

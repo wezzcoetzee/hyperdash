@@ -8,8 +8,11 @@ A native SwiftUI iOS app for monitoring and trading Hyperliquid wallets.
   liquidation price + distance, funding, uPnL), spot balances, open orders.
 - **Trade** with an approved agent (API) wallet key: open market or limit
   positions with leverage and TP/SL, set TP/SL on a position from a price
-  ladder, close positions in full or in part, cancel orders, sell spot → USDC.
-  Every trade is confirmed and gated by Face ID.
+  ladder, close 25/50/75/100% of a position (the review shows the wallet,
+  network, exact size, what stays open and estimated PnL; the receipt reports
+  what actually filled), cancel orders, sell spot → USDC. Every trade is
+  confirmed and gated by Face ID. Wallets whose last refresh failed are shown
+  as last known and can't be traded until they sync.
 - **Storage**: wallet metadata in UserDefaults + iCloud key-value store; agent
   keys in the Keychain (optionally iCloud-synced).
 

@@ -94,25 +94,67 @@ struct AllPositionGroupsView: View {
     }
 }
 
+/// One market across every wallet: the price chart and stats, then each
+/// wallet's holding with its own TP/SL and close controls. A holding row still
+/// opens its wallet.
 struct PositionGroupDetailView: View {
+    @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var store: WalletStore
     @EnvironmentObject private var walletData: WalletDataStore
     @EnvironmentObject private var alerts: AlertStore
     let key: PositionGroupKey
 
+    @State private var protecting: ProtectionTarget?
+    @State private var closing: CloseTarget?
+    @State private var addingAlert = false
+
+    private struct ProtectionTarget: Identifiable {
+        let wallet: Wallet
+        let position: Position
+        let mark: Double
+        let orders: [OpenOrder]
+        var id: UUID { wallet.id }
+    }
+
+    private struct CloseTarget: Identifiable {
+        let wallet: Wallet
+        let position: Position
+        var id: UUID { wallet.id }
+    }
+
     private var group: PositionGroup? {
         PositionGroup.groups(wallets: store.wallets, data: walletData.data).first { $0.key == key }
     }
+
+    /// Trading and price alerts resolve coins against the core DEX only.
+    private var isCore: Bool { key.dex.isEmpty }
 
     var body: some View {
         List {
             if let group {
                 // Builder-DEX coins are named and served differently; no chart for them.
-                if group.key.dex.isEmpty { CoinMarketSection(coin: key.coin) }
-                Section("Your positions") {
+                if isCore { CoinMarketSection(coin: key.coin) }
+                let issues = SyncIssues(wallets: group.holdings.map(\.wallet), data: walletData.data,
+                                        failures: walletData.failures)
+                if let message = issues.message() {
+                    Section {
+                        StaleNotice(message: message) {
+                            for wallet in issues.wallets {
+                                try? await walletData.refresh(wallet, session: settings.session)
+                            }
+                        }
+                        .listRowInsets(EdgeInsets())
+                        .listRowBackground(Color.clear)
+                    }
+                }
+                let title: String = issues.stale.isEmpty ? "Your positions" : "Your positions · last known"
+                Section(title) {
                     PositionGroupRow(group: group)
-                    ForEach(group.holdings) { holding in
+                }
+                ForEach(group.holdings) { holding in
+                    Section {
                         NavigationLink(value: holding.wallet) { holdingRow(holding) }
+                        holdingActions(holding)
                     }
                 }
             }
@@ -124,12 +166,34 @@ struct PositionGroupDetailView: View {
         }
         .navigationTitle(key.coin)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if isCore {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Price alert", systemImage: "bell.badge") { addingAlert = true }
+                }
+            }
+        }
+        .sheet(isPresented: $addingAlert) {
+            AddPriceAlertView(coin: key.coin)
+        }
+        .sheet(item: $protecting) { target in
+            PositionProtectionView(wallet: target.wallet, position: target.position, mark: target.mark,
+                                   orders: target.orders) { refresh(target.wallet) }
+        }
+        .sheet(item: $closing) { target in
+            TradeConfirmationView(wallet: target.wallet, context: .closePosition(target.position),
+                                  session: settings.session) { refresh(target.wallet) }
+        }
+    }
+
+    private func refresh(_ wallet: Wallet) {
+        Task { try? await walletData.refresh(wallet, session: settings.session) }
     }
 
     private func holdingRow(_ holding: PositionGroup.Holding) -> some View {
         let pnl = holding.position.unrealizedPnlValue
         let near = holding.liquidationPct.map { $0 < alerts.config.liquidationThresholdPct } ?? false
-        return VStack(alignment: .leading, spacing: 2) {
+        return VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text(holding.wallet.name).font(.headline)
                 Spacer(minLength: 8)
@@ -150,6 +214,43 @@ struct PositionGroupDetailView: View {
                 }
             }
             .font(.caption)
+            if isCore { ProtectionStatusLabel(levels: holding.protection) }
+        }
+    }
+
+    /// Each holding's own controls, gated the same way wallet detail gates
+    /// them: an agent key, the core DEX, and data that synced on its last try.
+    @ViewBuilder
+    private func holdingActions(_ holding: PositionGroup.Holding) -> some View {
+        let wallet = holding.wallet
+        if !isCore {
+            Label("Read-only on the \(key.dex.uppercased()) DEX", systemImage: "eye")
+                .font(.caption).foregroundStyle(.secondary)
+        } else if !store.hasAgentKey(wallet) {
+            Label("Read-only. Add an agent key to trade.", systemImage: "eye")
+                .font(.caption).foregroundStyle(.secondary)
+        } else if walletData.isStale(wallet) {
+            Label("Refresh \(wallet.name) to manage this holding.", systemImage: "arrow.clockwise")
+                .font(.caption).foregroundStyle(.cautionText)
+        } else {
+            HStack(spacing: 10) {
+                Button {
+                    guard let mark = holding.mark else { return }
+                    protecting = ProtectionTarget(
+                        wallet: wallet, position: holding.position, mark: mark,
+                        orders: walletData.data[wallet.id]?.snapshot.openOrders ?? [])
+                } label: {
+                    Label("Edit TP/SL", systemImage: "shield.lefthalf.filled").frame(maxWidth: .infinity)
+                }
+                .disabled(holding.mark == nil)
+                Button(role: .destructive) {
+                    closing = CloseTarget(wallet: wallet, position: holding.position)
+                } label: {
+                    Label("Close…", systemImage: "xmark.circle").frame(maxWidth: .infinity)
+                }
+            }
+            .buttonStyle(.bordered)
+            .font(.subheadline.weight(.semibold))
         }
     }
 }

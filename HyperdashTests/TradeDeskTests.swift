@@ -146,6 +146,58 @@ final class TradeDeskTests: XCTestCase {
         XCTAssertEqual(plan.actions[0].encoded(), expected.encoded())
     }
 
+    func testPartialCloseReviewDescribesTheSignedSize() async throws {
+        let desk = makeDesk(vault: StubVault(key: agentKey))
+        let plan = try await desk.prepare(.closePosition(try longETH, fraction: 0.25))
+
+        // 1.5 × 25% = 0.375 on ETH's 4-decimal step; 1.125 stays open.
+        let close = try XCTUnwrap(plan.close)
+        XCTAssertEqual(close.size, 0.375, accuracy: 1e-12)
+        let rows = Dictionary(uniqueKeysWithValues: plan.rows)
+        XCTAssertEqual(rows["Close (sell)"], "0.3750 ETH")
+        XCTAssertEqual(rows["Remaining if filled"], "1.1250 ETH long")
+        // Entry 1,800, mark 2,000: 0.375 × 200 before fees.
+        XCTAssertEqual(rows["Est. PnL before fees"], Format.signedUSD(75))
+    }
+
+    func testExecuteReportsAShortFillAndWhatStaysOpen() async throws {
+        let partial = #"""
+        {"status": "ok", "response": {"type": "order", "data": {"statuses": [
+          {"filled": {"oid": 77, "totalSz": "0.3", "avgPx": "1990.0"}}
+        ]}}}
+        """#
+        let desk = makeDesk(vault: StubVault(key: agentKey), exchangeFixture: partial)
+        let plan = try await desk.prepare(.closePosition(try longETH, fraction: 0.5))
+
+        let receipt = try await desk.execute(plan, reason: "Close LONG ETH")
+        let fill = try XCTUnwrap(receipt.closeFill)
+        XCTAssertEqual(fill.outcome, .partiallyFilled)
+        XCTAssertEqual(try XCTUnwrap(fill.remainingPosition), 1.2, accuracy: 1e-12)
+        XCTAssertEqual(try XCTUnwrap(fill.averagePrice), 1990, accuracy: 1e-9)
+    }
+
+    func testCloseWithAnUnreadableReportIsUnknown() async throws {
+        let unrecognised = #"{"status": "ok", "response": {"type": "order", "data": {"statuses": ["somethingNew"]}}}"#
+        // The default fixture has no statuses at all.
+        for fixture in [unrecognised, #"{"status":"ok","response":{"type":"default"}}"#] {
+            let desk = makeDesk(vault: StubVault(key: agentKey), exchangeFixture: fixture)
+            let plan = try await desk.prepare(.closePosition(try longETH))
+            let receipt = try await desk.execute(plan, reason: "Close LONG ETH")
+            XCTAssertEqual(receipt.closeFill?.outcome, .unknown)
+        }
+    }
+
+    func testOnlyClosesCarryAFillReport() async throws {
+        let desk = makeDesk(vault: StubVault(key: agentKey))
+        let order = try JSONDecoder().decode(OpenOrder.self, from: Data(#"""
+        {"coin": "ETH", "side": "B", "limitPx": "1500", "sz": "0.5", "oid": 42, "timestamp": 0}
+        """#.utf8))
+        let plan = try await desk.prepare(.cancelOrder(order))
+        XCTAssertNil(plan.close)
+        let receipt = try await desk.execute(plan, reason: "Cancel ETH order")
+        XCTAssertNil(receipt.closeFill)
+    }
+
     func testPrepareOpenMarketSetsLeverageThenAttachesTriggers() async throws {
         let desk = makeDesk(vault: StubVault(key: agentKey))
         let ticket = OrderTicket(coin: "ETH", isLong: true, kind: .market, notional: 1000, leverage: 5,
@@ -225,5 +277,50 @@ final class TradeDeskTests: XCTestCase {
             _ = try await desk.prepare(.setProtection(try longETH, takeProfit: nil, stopLoss: nil, replacing: []))
             XCTFail("Expected an empty TP/SL change to be rejected")
         } catch HyperliquidError.exchange {}
+    }
+}
+
+@MainActor
+final class TradeViewModelTests: XCTestCase {
+
+    private func makeModel() throws -> TradeViewModel {
+        let transport = FixtureTransport(infoFixtures: [
+            "meta": Fixtures.perpMeta,
+            "spotMeta": Fixtures.spotMeta,
+            "allMids": #"{"ETH": "2000.0"}"#
+        ])
+        let session = HyperliquidSession(network: .testnet, transport: transport)
+        let desk = TradeDesk(session: session, vault: StubVault(key: nil),
+                             wallet: Wallet(name: "Test", address: "0x7e5f4552091a69125d5dfcb7b8c2659029395bdf"))
+        let position = try JSONDecoder().decode(Position.self, from: Data(Fixtures.longETHPosition.utf8))
+        return TradeViewModel(context: .closePosition(position), desk: desk)
+    }
+
+    func testPickingAnAmountBlocksSubmitUntilItsPlanLands() async throws {
+        let model = try makeModel()
+        await model.prepare()
+        XCTAssertTrue(model.canSubmit)
+
+        let revision = model.selectCloseFraction(0.5)
+        // The full-close plan is still on screen; it must not be sendable.
+        XCTAssertFalse(model.canSubmit)
+        XCTAssertEqual(model.plan?.close?.fraction, 1)
+
+        await revision?.value
+        XCTAssertTrue(model.canSubmit)
+        XCTAssertEqual(try XCTUnwrap(model.plan?.close?.size), 0.75, accuracy: 1e-12)
+    }
+
+    func testANewerPickWins() async throws {
+        let model = try makeModel()
+        await model.prepare()
+
+        let first = model.selectCloseFraction(0.25)
+        let second = model.selectCloseFraction(0.75)
+        await first?.value
+        await second?.value
+
+        XCTAssertTrue(model.canSubmit)
+        XCTAssertEqual(model.plan?.close?.fraction, 0.75)
     }
 }

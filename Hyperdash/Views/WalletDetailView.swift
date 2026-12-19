@@ -31,6 +31,11 @@ struct WalletDetailView: View {
 
     private var canTrade: Bool { store.hasAgentKey(wallet) }
 
+    /// Trading acts on the snapshot's sizes and orders, so a wallet whose last
+    /// refresh failed is shown as last known and not traded until it syncs.
+    private var isStale: Bool { walletData.isStale(wallet) }
+    private var canAct: Bool { canTrade && !isStale }
+
     private var currentWallet: Wallet {
         store.wallets.first { $0.id == wallet.id } ?? wallet
     }
@@ -49,7 +54,7 @@ struct WalletDetailView: View {
         .navigationTitle(currentWallet.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if canTrade, model.snapshot != nil {
+            if canAct, model.snapshot != nil {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Trade", systemImage: "plus") {
                         ticketCoin = TicketCoin(coin: model.snapshot?.perps.openPositions.first?.coin ?? "BTC")
@@ -134,14 +139,74 @@ struct WalletDetailView: View {
         store.update(updated)
     }
 
+    private static let cardInsets = EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12)
+
+    /// Positions first, then what else is open or held, then history and
+    /// analytics. The account-wide exit sits at the bottom, away from the
+    /// per-position controls.
     @ViewBuilder
     private func content(_ snapshot: WalletSnapshot) -> some View {
+        if isStale {
+            Section {
+                StaleNotice(
+                    message: SyncIssues(wallets: [currentWallet], data: walletData.data,
+                                        failures: walletData.failures).message() ?? "",
+                    detail: canTrade ? "Trading is paused until it refreshes." : nil
+                ) {
+                    await model.load(session: settings.session, store: walletData)
+                }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+            }
+        }
+
         Section {
             AccountSummaryCard(snapshot: snapshot)
-                .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
+                .listRowInsets(Self.cardInsets)
                 .listRowBackground(Color.clear)
         } footer: {
             UpdatedLabel(date: model.fetchedAt)
+        }
+
+        if !snapshot.openPositions.isEmpty {
+            Section("Open Positions") {
+                ForEach(snapshot.openPositions) { entry in
+                    positionRow(entry, in: snapshot)
+                }
+            }
+        }
+
+        if !snapshot.openOrders.isEmpty {
+            Section("Open Orders") {
+                ForEach(snapshot.openOrders) { order in
+                    OpenOrderRow(order: order)
+                        .swipeActions(edge: .trailing) {
+                            if canAct {
+                                Button {
+                                    tradeContext = .cancelOrder(order)
+                                } label: { Label("Cancel", systemImage: "xmark") }
+                                .tint(.red)
+                            }
+                        }
+                }
+            }
+        }
+
+        let spot = snapshot.spot.nonZeroBalances
+        if !spot.isEmpty {
+            Section("Spot Balances") {
+                ForEach(spot) { balance in
+                    SpotBalanceRow(balance: balance, usdValue: snapshot.usdValue(of: balance))
+                        .swipeActions(edge: .trailing) {
+                            if canAct && !balance.isUSDC {
+                                Button {
+                                    tradeContext = .sellSpot(balance)
+                                } label: { Label("Sell", systemImage: "dollarsign.arrow.circlepath") }
+                                .tint(.orange)
+                            }
+                        }
+                }
+            }
         }
 
         if !snapshot.openPositions.isEmpty {
@@ -153,11 +218,11 @@ struct WalletDetailView: View {
         Section {
             PortfolioChartCard(title: "Account Value", period: $model.chartPeriod,
                                points: model.accountValueChart(model.chartPeriod), kind: .accountValue)
-                .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
+                .listRowInsets(Self.cardInsets)
                 .listRowBackground(Color.clear)
             PortfolioChartCard(title: "PnL", period: $model.chartPeriod,
                                points: model.pnlChart(model.chartPeriod), kind: .pnl)
-                .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
+                .listRowInsets(Self.cardInsets)
                 .listRowBackground(Color.clear)
         }
 
@@ -170,90 +235,15 @@ struct WalletDetailView: View {
         // Trading and price alerts both resolve coins against the core DEX's
         // asset ids, so builder-DEX positions are read-only here.
         let corePositions = snapshot.openPositions.filter(\.isCore).map(\.position)
-        if canTrade && (!corePositions.isEmpty || !snapshot.openOrders.isEmpty) {
+        if canAct && (!corePositions.isEmpty || !snapshot.openOrders.isEmpty) {
             Section {
-                Button(role: .destructive) {
+                Button("Close all positions & orders…", role: .destructive) {
                     tradeContext = .closeAll(positions: corePositions, orders: snapshot.openOrders)
-                } label: {
-                    Text("Close all positions & orders")
-                        .font(.body.weight(.semibold))
-                        .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.red)
-                .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
-                .listRowBackground(Color.clear)
             } footer: {
                 Text(corePositions.count < snapshot.openPositions.count
                      ? "Markets out every Hyperliquid position and cancels every resting order. Positions on other DEXs are not included."
                      : "Markets out every open position and cancels every resting order.")
-            }
-        }
-
-        if !snapshot.openPositions.isEmpty {
-            Section("Open Positions") {
-                ForEach(snapshot.openPositions) { entry in
-                    let mark = snapshot.mark(for: entry)
-                    let target = canTrade && entry.isCore
-                        ? mark.map { ProtectionTarget(position: entry.position, mark: $0) } : nil
-                    PositionRow(
-                        position: entry.position,
-                        dex: entry.isCore ? nil : entry.dex,
-                        markPrice: mark
-                    )
-                    .contentShape(Rectangle())
-                    .onTapGesture { if let target { protecting = target } }
-                    .accessibilityAction(named: "Take profit and stop loss") { if let target { protecting = target } }
-                    .swipeActions(edge: .trailing) {
-                        if canTrade && entry.isCore {
-                            Button {
-                                tradeContext = .closePosition(entry.position)
-                            } label: { Label("Close", systemImage: "xmark.circle") }
-                            .tint(.red)
-                        }
-                    }
-                    .swipeActions(edge: .leading) {
-                        if entry.isCore {
-                            Button {
-                                priceAlertCoin = AlertCoin(coin: entry.position.coin)
-                            } label: { Label("Alert", systemImage: "bell") }
-                            .tint(.indigo)
-                        }
-                    }
-                }
-            }
-        }
-
-        let spot = snapshot.spot.nonZeroBalances
-        if !spot.isEmpty {
-            Section("Spot Balances") {
-                ForEach(spot) { balance in
-                    SpotBalanceRow(balance: balance, usdValue: snapshot.usdValue(of: balance))
-                        .swipeActions(edge: .trailing) {
-                            if canTrade && !balance.isUSDC {
-                                Button {
-                                    tradeContext = .sellSpot(balance)
-                                } label: { Label("Sell", systemImage: "dollarsign.arrow.circlepath") }
-                                .tint(.orange)
-                            }
-                        }
-                }
-            }
-        }
-
-        if !snapshot.openOrders.isEmpty {
-            Section("Open Orders") {
-                ForEach(snapshot.openOrders) { order in
-                    OpenOrderRow(order: order)
-                        .swipeActions(edge: .trailing) {
-                            if canTrade {
-                                Button {
-                                    tradeContext = .cancelOrder(order)
-                                } label: { Label("Cancel", systemImage: "xmark") }
-                                .tint(.red)
-                            }
-                        }
-                }
             }
         }
 
@@ -283,28 +273,72 @@ struct WalletDetailView: View {
         }
     }
 
-    /// Mirrors `content(_:)` section for section — summary, charts, then
-    /// positions — so the loaded screen fills the placeholder in place instead
+    /// The position with its TP/SL underneath. Tapping anywhere on it opens the
+    /// TP/SL editor when the position can be traded; the chevron says so.
+    private func positionRow(_ entry: DexPosition, in snapshot: WalletSnapshot) -> some View {
+        let mark = snapshot.mark(for: entry)
+        let target = canAct && entry.isCore
+            ? mark.map { ProtectionTarget(position: entry.position, mark: $0) } : nil
+        return VStack(alignment: .leading, spacing: 10) {
+            PositionRow(position: entry.position, dex: entry.isCore ? nil : entry.dex, markPrice: mark)
+            if entry.isCore {
+                Divider()
+                HStack {
+                    ProtectionStatusLabel(levels: ProtectionLevels(coin: entry.position.coin,
+                                                                   orders: snapshot.openOrders))
+                    Spacer(minLength: 8)
+                    if target != nil {
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                            .accessibilityHidden(true)
+                    }
+                }
+            }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { if let target { protecting = target } }
+        .accessibilityAction(named: "Take profit and stop loss") { if let target { protecting = target } }
+        .swipeActions(edge: .trailing) {
+            if canAct && entry.isCore {
+                Button {
+                    tradeContext = .closePosition(entry.position)
+                } label: { Label("Close", systemImage: "xmark.circle") }
+                .tint(.red)
+            }
+        }
+        .swipeActions(edge: .leading) {
+            if entry.isCore {
+                Button {
+                    priceAlertCoin = AlertCoin(coin: entry.position.coin)
+                } label: { Label("Alert", systemImage: "bell") }
+                .tint(.indigo)
+            }
+        }
+    }
+
+    /// Mirrors `content(_:)` section for section — summary, positions, then
+    /// charts — so the loaded screen fills the placeholder in place instead
     /// of shoving it down the page. The summary and chart placeholders are the
     /// real components in their loading state, not copies of them.
     @ViewBuilder
     private var loadingSkeleton: some View {
         Section {
             AccountSummaryCard()
-                .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
+                .listRowInsets(Self.cardInsets)
                 .listRowBackground(Color.clear)
+        }
+
+        Section("Open Positions") {
+            ForEach(0..<2, id: \.self) { _ in skeletonRow }
         }
 
         Section {
             ForEach(["Account Value", "PnL"], id: \.self) { title in
                 PortfolioChartCard.Placeholder(title: title)
-                    .listRowInsets(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12))
+                    .listRowInsets(Self.cardInsets)
                     .listRowBackground(Color.clear)
             }
-        }
-
-        Section("Open Positions") {
-            ForEach(0..<2, id: \.self) { _ in skeletonRow }
         }
     }
 
