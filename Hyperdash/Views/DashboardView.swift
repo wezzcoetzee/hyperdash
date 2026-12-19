@@ -70,6 +70,14 @@ struct DashboardView: View {
             keyWarnings(warnings)
         }
 
+        // Some wallets loaded and some didn't: say which figures are partial.
+        let issues = SyncIssues(wallets: store.wallets, data: walletData.data, failures: walletData.failures)
+        if let message = issues.message() {
+            StaleNotice(message: message) {
+                await walletData.load(wallets: store.wallets, session: settings.session)
+            }
+        }
+
         ForEach(settings.dashboardLayout.visible) { section in
             self.section(section)
         }

@@ -6,6 +6,8 @@ import SwiftUI
 struct AccountSummaryCard: View {
     var snapshot: WalletSnapshot?
 
+    @State private var showsMargin = false
+
     private var isPlaceholder: Bool { snapshot == nil }
 
     var body: some View {
@@ -20,7 +22,7 @@ struct AccountSummaryCard: View {
     }
 
     private var layout: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Total Value")
                     .font(.caption)
@@ -43,15 +45,29 @@ struct AccountSummaryCard: View {
 
             // The risk row is genuinely conditional on holding positions, so the
             // placeholder leaves it out rather than reserving space that may
-            // never fill.
+            // never fill. It folds away to keep positions near the top, but the
+            // leverage figure stays on the folded row with its warning tint.
             if let snapshot, !snapshot.openPositions.isEmpty {
                 Divider()
-                SummaryMetricsRow(metrics: [
-                    .init("Account Leverage", Format.leverage(snapshot.accountLeverage),
-                          tint: leverageTint(snapshot.accountLeverage)),
-                    .init("Margin Used", Format.usd(snapshot.totalMarginUsed)),
-                    .init("Maint. Margin", Format.usd(snapshot.maintenanceMarginUsed))
-                ])
+                DisclosureGroup(isExpanded: $showsMargin) {
+                    SummaryMetricsRow(metrics: [
+                        .init("Margin Used", Format.usd(snapshot.totalMarginUsed)),
+                        .init("Maint. Margin", Format.usd(snapshot.maintenanceMarginUsed))
+                    ])
+                    .padding(.top, 8)
+                } label: {
+                    HStack {
+                        Text("Margin & leverage")
+                            .foregroundStyle(.secondary)
+                        Spacer(minLength: 8)
+                        Text(Format.leverage(snapshot.accountLeverage))
+                            .fontWeight(.semibold)
+                            .monospacedDigit()
+                            .foregroundStyle(leverageTint(snapshot.accountLeverage))
+                            .privacySensitive()
+                    }
+                    .font(.caption)
+                }
             }
         }
         .padding(.vertical, 4)

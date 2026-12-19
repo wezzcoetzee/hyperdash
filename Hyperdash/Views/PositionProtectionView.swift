@@ -33,11 +33,10 @@ struct PositionProtectionView: View {
         self.position = position
         self.mark = mark
         self.onCompleted = onCompleted
-        let existing = Protection.existingTriggers(for: position.coin, in: orders)
-        self.existing = existing
-        let levels = existing.compactMap(\.protectionLevel)
-        initialTakeProfit = levels.first { $0.kind == .takeProfit }?.price
-        initialStopLoss = levels.first { $0.kind == .stopLoss }?.price
+        existing = Protection.existingTriggers(for: position.coin, in: orders)
+        let current = ProtectionLevels(coin: position.coin, orders: orders)
+        initialTakeProfit = current.takeProfit
+        initialStopLoss = current.stopLoss
         _takeProfit = State(initialValue: initialTakeProfit)
         _stopLoss = State(initialValue: initialStopLoss)
         _scale = State(initialValue: Self.scale(position: position, mark: mark,

@@ -72,6 +72,49 @@ final class DashboardViewModelTests: XCTestCase {
         XCTAssertGreaterThan(model.totals.balance, 0)
     }
 
+    func testFailedWalletIsMarkedStaleUntilItRefreshes() async {
+        let good = Wallet(name: "Good", address: goodAddress)
+        let flaky = Wallet(name: "Flaky", address: failAddress)
+        let (store, _) = await load([good, flaky])
+        XCTAssertTrue(store.failures.isEmpty)
+
+        // The second poll fails for one wallet: its last good data stays, marked stale.
+        _ = await load([good, flaky], failing: failAddress, into: store)
+        XCTAssertTrue(store.isStale(flaky))
+        XCTAssertFalse(store.isStale(good))
+        XCTAssertNotNil(store.data[flaky.id])
+        let issues = SyncIssues(wallets: [good, flaky], data: store.data, failures: store.failures)
+        XCTAssertEqual(issues.stale, [flaky])
+        XCTAssertEqual(issues.missing, [])
+
+        try? await store.refresh(flaky, session: session(failing: nil))
+        XCTAssertFalse(store.isStale(flaky))
+    }
+
+    func testSyncIssuesSeparateLastKnownFromMissing() async {
+        let good = Wallet(name: "Good", address: goodAddress)
+        let broken = Wallet(name: "Broken", address: failAddress)
+        let (store, _) = await load([good, broken], failing: failAddress)
+
+        let issues = SyncIssues(wallets: [good, broken], data: store.data, failures: store.failures)
+        XCTAssertEqual(issues.missing, [broken])
+        XCTAssertEqual(issues.stale, [])
+        XCTAssertEqual(issues.message(), "Broken couldn't load and is left out.")
+
+        let healthy = SyncIssues(wallets: [good], data: store.data, failures: store.failures)
+        XCTAssertNil(healthy.message())
+    }
+
+    func testStaleMessageSaysHowOldTheFiguresAre() async {
+        let good = Wallet(name: "Good", address: goodAddress)
+        let (store, _) = await load([good])
+        let fetchedAt = try? XCTUnwrap(store.data[good.id]?.fetchedAt)
+
+        let issues = SyncIssues(wallets: [good], data: store.data, failures: [good.id: "HTTP 503"])
+        let message = issues.message(now: (fetchedAt ?? Date()).addingTimeInterval(360))
+        XCTAssertEqual(message, "Good didn't refresh. Showing last known figures (updated 6m ago).")
+    }
+
     func testSurfacesTopWinnerFromPositivePnL() async {
         let (_, model) = await load([Wallet(name: "Good", address: goodAddress)])
 

@@ -16,6 +16,8 @@ struct PositionGroup: Identifiable {
         let position: Position
         /// Percent of mark between the mark and liquidation price.
         let liquidationPct: Double?
+        let mark: Double?
+        let protection: ProtectionLevels
 
         var id: UUID { wallet.id }
     }
@@ -39,8 +41,11 @@ struct PositionGroup: Identifiable {
             for entry in snapshot.openPositions {
                 let position = entry.position
                 let key = PositionGroupKey(dex: entry.dex, coin: position.coin, isLong: position.isLong)
-                let liq = snapshot.mark(for: entry).flatMap { position.liquidationDistancePct(markPrice: $0) }
-                holdings[key, default: []].append(Holding(wallet: wallet, position: position, liquidationPct: liq))
+                let mark = snapshot.mark(for: entry)
+                let liq = mark.flatMap { position.liquidationDistancePct(markPrice: $0) }
+                holdings[key, default: []].append(Holding(
+                    wallet: wallet, position: position, liquidationPct: liq, mark: mark,
+                    protection: ProtectionLevels(coin: position.coin, orders: snapshot.openOrders)))
             }
         }
         return holdings.map { key, held in

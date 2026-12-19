@@ -25,6 +25,12 @@ final class TradeFailureCopyTests: XCTestCase {
         XCTAssertEqual(humanized("INSUFFICIENT MARGIN"), humanized("insufficient margin"))
     }
 
+    func testUnmatchedIOCSaysThePositionIsUnchanged() {
+        let message = humanized("Order could not immediately match against any resting orders. asset=0")
+        XCTAssertTrue(message.contains("Nothing filled"))
+        XCTAssertTrue(message.contains("unchanged"))
+    }
+
     func testUnknownFailuresPassThroughUnchanged() {
         // Better a terse true message than a confident wrong one.
         let raw = "Exchange returned error code 7734"

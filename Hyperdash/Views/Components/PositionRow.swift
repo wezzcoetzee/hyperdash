@@ -79,6 +79,24 @@ struct PositionRow: View {
     }
 }
 
+/// A position's TP/SL at a glance. A missing stop is the gap worth flagging,
+/// so only that one takes the caution colour.
+struct ProtectionStatusLabel: View {
+    let levels: ProtectionLevels
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(levels.takeProfit.map { "TP \(Format.price($0))" } ?? "No take profit")
+                .foregroundStyle(.secondary)
+            Text(levels.stopLoss.map { "SL \(Format.price($0))" } ?? "No stop loss")
+                .foregroundStyle(levels.stopLoss == nil ? Color.cautionText : .secondary)
+        }
+        .font(.caption.weight(.medium))
+        .monospacedDigit()
+        .privacySensitive()
+    }
+}
+
 /// Marks a position as living on a builder-deployed DEX rather than Hyperliquid's
 /// own perp DEX, where the same coin name may mean a different market.
 struct DexTag: View {

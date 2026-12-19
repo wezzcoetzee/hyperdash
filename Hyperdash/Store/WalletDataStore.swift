@@ -52,12 +52,17 @@ final class WalletDataStore: ObservableObject {
 
     @Published private(set) var data: [UUID: WalletData] = [:]
     @Published private(set) var state: LoadState = .idle
+    /// Wallets whose latest fetch failed, with the reason. Their `data` (if
+    /// any) is the last good fetch: shown as last known, never traded on.
+    @Published private(set) var failures: [UUID: String] = [:]
 
     /// Which network `data` belongs to; switching clears the cache so testnet
     /// figures never show under mainnet, and drops responses still in flight.
     private var network: HyperliquidNetwork?
 
     var hasData: Bool { !data.isEmpty }
+
+    func isStale(_ wallet: Wallet) -> Bool { failures[wallet.id] != nil }
 
     /// The oldest fetch among the cached wallets: how stale the screen could be.
     var updatedAt: Date? { data.values.map(\.fetchedAt).min() }
@@ -68,6 +73,7 @@ final class WalletDataStore: ObservableObject {
         adopt(session.network)
         let ids = Set(wallets.map(\.id))
         data = data.filter { ids.contains($0.key) }
+        failures = failures.filter { ids.contains($0.key) }
         guard !wallets.isEmpty else {
             state = .loaded
             return
@@ -90,14 +96,20 @@ final class WalletDataStore: ObservableObject {
         guard session.network == network, !Task.isCancelled else { return }
 
         var next = data
+        var nextFailures = failures
         var firstError: Error?
         for (id, outcome) in outcomes {
             switch outcome {
-            case .success(let fresh): next.storeIfNewer(fresh, for: id)
-            case .failure(let error): firstError = firstError ?? error
+            case .success(let fresh):
+                next.storeIfNewer(fresh, for: id)
+                nextFailures[id] = nil
+            case .failure(let error):
+                firstError = firstError ?? error
+                nextFailures[id] = error.userMessage
             }
         }
         data = next
+        failures = nextFailures
 
         if outcomes.contains(where: { (try? $0.1.get()) != nil }) {
             state = .loaded
@@ -108,9 +120,17 @@ final class WalletDataStore: ObservableObject {
 
     func refresh(_ wallet: Wallet, session: HyperliquidSession) async throws {
         adopt(session.network)
-        let fresh = try await Self.fetch(wallet, session: session, previous: data[wallet.id]).get()
+        let outcome = await Self.fetch(wallet, session: session, previous: data[wallet.id])
         guard session.network == network else { return }
-        data.storeIfNewer(fresh, for: wallet.id)
+        switch outcome {
+        case .success(let fresh):
+            data.storeIfNewer(fresh, for: wallet.id)
+            failures[wallet.id] = nil
+        case .failure(let error):
+            // A screen closing mid-fetch cancels it; that says nothing about the wallet.
+            if !Task.isCancelled { failures[wallet.id] = error.userMessage }
+            throw error
+        }
     }
 
     /// Reprices every cached snapshot from a live core-DEX mids update. Keeps
@@ -130,6 +150,7 @@ final class WalletDataStore: ObservableObject {
         guard network != self.network else { return }
         self.network = network
         data = [:]
+        failures = [:]
         state = .idle
     }
 
@@ -146,5 +167,40 @@ final class WalletDataStore: ObservableObject {
         } catch {
             return .failure(error)
         }
+    }
+}
+
+/// Wallets whose latest refresh failed. Stale ones still show their last good
+/// data; missing ones have none and drop out of totals.
+struct SyncIssues: Equatable {
+    let stale: [Wallet]
+    let missing: [Wallet]
+    /// Oldest last good fetch among the stale wallets.
+    let lastUpdated: Date?
+
+    init(wallets: [Wallet], data: [UUID: WalletData], failures: [UUID: String]) {
+        let failed = wallets.filter { failures[$0.id] != nil }
+        stale = failed.filter { data[$0.id] != nil }
+        missing = failed.filter { data[$0.id] == nil }
+        lastUpdated = stale.compactMap { data[$0.id]?.fetchedAt }.min()
+    }
+
+    var wallets: [Wallet] { stale + missing }
+
+    /// One line explaining what the screen is missing. Nil when every wallet synced.
+    func message(now: Date = Date()) -> String? {
+        var parts: [String] = []
+        if !stale.isEmpty {
+            let age = lastUpdated.map { " (\(UpdatedLabel.text(since: $0, now: now).lowercased()))" } ?? ""
+            parts.append("\(Self.names(stale)) didn't refresh. Showing last known figures\(age).")
+        }
+        if !missing.isEmpty {
+            parts.append("\(Self.names(missing)) couldn't load and \(missing.count == 1 ? "is" : "are") left out.")
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " ")
+    }
+
+    private static func names(_ wallets: [Wallet]) -> String {
+        ListFormatter.localizedString(byJoining: wallets.map(\.name))
     }
 }

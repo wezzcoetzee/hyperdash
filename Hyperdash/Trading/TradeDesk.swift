@@ -8,20 +8,26 @@ struct TradePlan {
     /// One or more signed submissions. Closing everything needs two: a batched
     /// reduce-only order action and a batched cancel action.
     let actions: [MsgPackValue]
+    /// Set for a single-position close: the exact size it sends, so the review
+    /// can be checked against the amount picked and the receipt can say what filled.
+    let close: CloseSize?
 
-    init(rows: [(String, String)], warning: String?, actions: [MsgPackValue]) {
+    init(rows: [(String, String)], warning: String?, actions: [MsgPackValue], close: CloseSize? = nil) {
         self.rows = rows
         self.warning = warning
         self.actions = actions
+        self.close = close
     }
 
-    init(rows: [(String, String)], warning: String?, action: MsgPackValue) {
-        self.init(rows: rows, warning: warning, actions: [action])
+    init(rows: [(String, String)], warning: String?, action: MsgPackValue, close: CloseSize? = nil) {
+        self.init(rows: rows, warning: warning, actions: [action], close: close)
     }
 }
 
-struct TradeReceipt {
+struct TradeReceipt: Equatable {
     let message: String
+    /// How much of a single-position close filled; nil for every other trade.
+    var closeFill: CloseFill? = nil
 }
 
 struct TradeDesk {
@@ -50,11 +56,15 @@ struct TradeDesk {
         let key = try await vault.signingKey(for: wallet, reason: reason)
         let exchange = try session.exchange(agentKeyHex: key)
         var messages: [String] = []
+        var statuses: [ActionStatus] = []
         for action in plan.actions {
             let response = try await exchange.submit(action: action)
             messages += Self.receiptMessages(response)
+            statuses += response.statuses
         }
-        return TradeReceipt(message: messages.isEmpty ? "Submitted." : messages.joined(separator: "\n"))
+        let closeFill = plan.close.map { CloseFill(order: $0, statuses: statuses) }
+        return TradeReceipt(message: messages.isEmpty ? "Submitted." : messages.joined(separator: "\n"),
+                            closeFill: closeFill)
     }
 
     private func mark(for key: String) async throws -> Double {
@@ -65,28 +75,40 @@ struct TradeDesk {
         return mark
     }
 
+    /// The size is settled here, on the asset's size step, so every row and the
+    /// signed order describe the same amount.
     private func closePositionPlan(_ position: Position, fraction: Double) async throws -> TradePlan {
         let asset = try await session.meta.perpAsset(coin: position.coin)
         let markPrice = try await mark(for: asset.midKey)
+        guard let close = CloseSize(positionSize: position.absoluteSize, fraction: fraction,
+                                    szDecimals: asset.szDecimals) else {
+            throw HyperliquidError.exchange(
+                "\(Format.percent(fraction * 100, fractionDigits: 0)) of this position rounds to zero. Pick a larger amount.")
+        }
         let isBuy = !position.isLong
         let price = TradeActions.aggressivePrice(mark: markPrice, isBuy: isBuy)
-        let isPartial = fraction < 1
-        let size = isPartial ? position.absoluteSize * fraction : position.absoluteSize
         let action = TradeActions.orderAction(
-            asset: asset, isBuy: isBuy, price: price, size: size, reduceOnly: true
+            asset: asset, isBuy: isBuy, price: price, size: close.size, reduceOnly: true
         )
-        let sizeText = Format.number(size, fractionDigits: 4)
+        let side = position.isLong ? "long" : "short"
+        let closing = position.isLong ? close.size : -close.size
+        let pnl = position.entryPrice.map { Protection.pnl(at: markPrice, entry: $0, signedSize: closing) }
+            ?? position.unrealizedPnlValue * close.size / close.positionSize
         return TradePlan(
             rows: [
                 ("Market", position.coin),
-                ("Action", "Close \(position.directionLabel) (\(isBuy ? "Buy" : "Sell"))"),
-                ("Size", isPartial ? "\(sizeText) of \(Format.number(position.absoluteSize, fractionDigits: 4))" : sizeText),
+                ("Current position", "\(close.format(close.positionSize)) \(position.coin) \(side)"),
+                ("Close (\(isBuy ? "buy" : "sell"))", "\(close.format(close.size)) \(position.coin)"),
+                ("Value", "≈ \(Format.usd(close.size * markPrice))"),
+                ("Remaining if filled", close.closesWholePosition
+                    ? "Position closed" : "\(close.format(close.remaining)) \(position.coin) \(side)"),
                 ("Mark price", Format.price(markPrice)),
                 ("Limit (IOC)", Format.price(price)),
-                (isPartial ? "Est. realised" : "Unrealized PnL", Format.signedUSD(position.unrealizedPnlValue * fraction))
+                ("Est. PnL before fees", Format.signedUSD(pnl))
             ],
-            warning: "Closes \(isPartial ? Format.percent(fraction * 100, fractionDigits: 0) + " of" : "the full") position as a market (IOC) order with up to \(Self.slippagePct)% slippage.",
-            action: action
+            warning: "Reduce-only market (IOC) order with up to \(Self.slippagePct)% slippage. The fill price and amount may vary; any unfilled part is cancelled.",
+            action: action,
+            close: close
         )
     }
 

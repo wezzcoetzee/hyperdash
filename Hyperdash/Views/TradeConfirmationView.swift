@@ -1,18 +1,29 @@
 import SwiftUI
 
 struct TradeConfirmationView: View {
+    let wallet: Wallet
+    /// The network the desk signs for, shown on the review so the destination
+    /// is never implied.
+    let network: HyperliquidNetwork
     let onCompleted: () -> Void
 
-    @EnvironmentObject private var settings: AppSettings
+    @EnvironmentObject private var walletData: WalletDataStore
     @Environment(\.dismiss) private var dismiss
     @StateObject private var model: TradeViewModel
-    @State private var closePercent: Double = 100
 
     init(wallet: Wallet, context: TradeContext, session: HyperliquidSession, onCompleted: @escaping () -> Void) {
+        self.wallet = wallet
+        self.network = session.network
         self.onCompleted = onCompleted
         let desk = TradeDesk(session: session, vault: DeviceVault(), wallet: wallet)
         _model = StateObject(wrappedValue: TradeViewModel(context: context, desk: desk))
     }
+
+    private var isSubmitting: Bool { model.stage == .submitting }
+
+    /// A review opened before the wallet's refresh failed still holds its old
+    /// sizes and orders, so it can't be sent until the wallet syncs.
+    private var walletIsStale: Bool { walletData.isStale(wallet) }
 
     var body: some View {
         NavigationStack {
@@ -22,8 +33,13 @@ struct TradeConfirmationView: View {
                     loading("Preparing…")
                 case .submitting:
                     loading("Submitting…")
-                case .success(let message):
-                    result(icon: "checkmark.seal.fill", tint: .gain, title: "Success", message: message)
+                case .success(let receipt):
+                    if let fill = receipt.closeFill, case .closePosition(let position, _) = model.context {
+                        CloseReceiptView(fill: fill, position: position, wallet: wallet, network: network,
+                                         done: finish)
+                    } else {
+                        result(icon: "checkmark.seal.fill", tint: .gain, title: "Success", message: receipt.message)
+                    }
                 case .failed(let message):
                     result(icon: "xmark.octagon.fill", tint: .loss, title: "Failed",
                            message: Self.humanizedFailure(message))
@@ -35,18 +51,32 @@ struct TradeConfirmationView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
+                    // Once signed, the order is on its way; the sheet stays
+                    // until the exchange answers.
                     Button("Close") { finish() }
+                        .disabled(isSubmitting)
                 }
             }
         }
         .task { await model.prepare() }
-        .interactiveDismissDisabled(model.stage == .submitting)
+        .interactiveDismissDisabled(isSubmitting)
     }
 
     private var confirmation: some View {
         Form {
-            if case .closePosition(let position, _) = model.context {
-                closeAmount(position)
+            Section {
+                LabeledContent("Wallet") {
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Text(wallet.name)
+                        Text(wallet.shortAddress)
+                            .font(.caption.monospaced())
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                LabeledContent("Network") { NetworkBadge(network: network) }
+            }
+            if case .closePosition(_, let fraction) = model.context {
+                closeAmount(fraction)
             }
             if let plan = model.plan {
                 Section {
@@ -56,9 +86,19 @@ struct TradeConfirmationView: View {
                         }
                     }
                 }
+                // The rows describe the previous amount until the revision lands.
+                .opacity(model.isRevising ? 0.4 : 1)
                 if let warning = plan.warning {
                     Section {
                         Label(warning, systemImage: "exclamationmark.triangle.fill")
+                            .font(.footnote)
+                            .foregroundStyle(.cautionText)
+                    }
+                }
+                if walletIsStale {
+                    Section {
+                        Label("\(wallet.name) didn't refresh, so this review may be out of date. Close it, refresh the wallet, then review again.",
+                              systemImage: "exclamationmark.arrow.triangle.2.circlepath")
                             .font(.footnote)
                             .foregroundStyle(.cautionText)
                     }
@@ -70,9 +110,9 @@ struct TradeConfirmationView: View {
                         Text(model.context.actionVerb).frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(model.isRevising)
+                    .disabled(!model.canSubmit || walletIsStale)
                 } footer: {
-                    Label("Requires Face ID / passcode. Network: \(settings.network.displayName).",
+                    Label("Requires Face ID / passcode. Sends from \(wallet.name) on \(network.displayName).",
                           systemImage: "faceid")
                         .font(.caption)
                 }
@@ -80,21 +120,20 @@ struct TradeConfirmationView: View {
         }
     }
 
-    /// Snaps to 25, 50, 75 and 100%, starting at 100% so a full close takes
-    /// no more steps than it did before partial closes existed.
-    private func closeAmount(_ position: Position) -> some View {
-        Section {
-            LabeledContent("Amount") {
-                Text(Format.percent(closePercent, fractionDigits: 0)).monospacedDigit()
+    /// Starts at 100% so a full close takes no more steps than it did before
+    /// partial closes existed.
+    private func closeAmount(_ fraction: Double) -> some View {
+        Section("Amount to close") {
+            Picker("Amount to close", selection: Binding(
+                get: { fraction },
+                set: { _ = model.selectCloseFraction($0) }
+            )) {
+                ForEach(CloseSize.fractions, id: \.self) { share in
+                    Text(Format.percent(share * 100, fractionDigits: 0)).tag(share)
+                }
             }
-            Slider(value: $closePercent, in: 25...100, step: 25)
-                .sensoryFeedback(.selection, trigger: closePercent)
-                .accessibilityValue(Format.percent(closePercent, fractionDigits: 0))
-        }
-        .task(id: closePercent) {
-            let fraction = closePercent / 100
-            guard case .closePosition(_, let current) = model.context, current != fraction else { return }
-            await model.revise(.closePosition(position, fraction: fraction))
+            .pickerStyle(.segmented)
+            .sensoryFeedback(.selection, trigger: fraction)
         }
     }
 
@@ -140,6 +179,9 @@ struct TradeConfirmationView: View {
         if lower.contains("zero size") || lower.contains("must be greater") {
             return "The order size rounds to zero. Increase the amount and try again."
         }
+        if lower.contains("could not immediately match") {
+            return "Nothing filled: no orders were within the slippage limit, so the order was cancelled. Your position is unchanged."
+        }
         if lower.contains("http 429") || lower.contains("rate limit") {
             return "Hyperliquid is rate-limiting requests. Wait a moment and try again."
         }
@@ -147,6 +189,7 @@ struct TradeConfirmationView: View {
     }
 
     private func submit() async {
+        guard !walletIsStale else { return }
         await model.execute()
         if case .success = model.stage { onCompleted() }
     }
@@ -154,5 +197,86 @@ struct TradeConfirmationView: View {
     private func finish() {
         if case .success = model.stage { onCompleted() }
         dismiss()
+    }
+}
+
+/// What a close did, from the exchange's own fill report rather than the
+/// amount asked for. An IOC close cancels whatever doesn't match at once, so a
+/// short fill says plainly that the rest of the position is still open.
+private struct CloseReceiptView: View {
+    let fill: CloseFill
+    let position: Position
+    let wallet: Wallet
+    let network: HyperliquidNetwork
+    let done: () -> Void
+
+    private var unit: String { position.coin }
+    private var side: String { position.isLong ? "long" : "short" }
+
+    private var heading: (icon: String, tint: Color, title: String) {
+        switch fill.outcome {
+        case .filled: return ("checkmark.seal.fill", Color.gain, "Order filled")
+        case .partiallyFilled: return ("circle.lefthalf.filled", Color.cautionText, "Partially filled")
+        case .unknown: return ("questionmark.circle.fill", Color.cautionText, "Outcome unknown")
+        }
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                VStack(spacing: 8) {
+                    Image(systemName: heading.icon)
+                        .font(.system(size: 52))
+                        .foregroundStyle(heading.tint)
+                    Text(heading.title).font(.title2.weight(.bold))
+                    Text("\(wallet.name) · \(network.displayName)")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity)
+                .listRowBackground(Color.clear)
+            }
+            Section {
+                row("Requested", "\(fill.order.format(fill.order.size)) \(unit)")
+                row("Filled", fill.filled.map { "\(fill.order.format($0)) \(unit)" } ?? "Not reported")
+                if let price = fill.averagePrice {
+                    row("Avg. fill price", Format.price(price))
+                }
+                row("Remaining position", remaining)
+            }
+            if let note {
+                Section {
+                    Label(note, systemImage: "exclamationmark.triangle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(.cautionText)
+                }
+            }
+            Section {
+                Button(action: done) {
+                    Text("Done").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .listRowBackground(Color.clear)
+            }
+        }
+    }
+
+    private var remaining: String {
+        guard let left = fill.remainingPosition else { return "Check the wallet" }
+        return fill.closedPosition ? "Closed" : "\(fill.order.format(left)) \(unit) \(side)"
+    }
+
+    private var note: String? {
+        switch fill.outcome {
+        case .filled: return nil
+        case .partiallyFilled: return "The unfilled part was cancelled. The rest of your position is still open."
+        case .unknown: return "Hyperliquid accepted the order but didn't report a fill this app could read. Refresh the wallet and check the position before trying again."
+        }
+    }
+
+    private func row(_ title: String, _ value: String) -> some View {
+        LabeledContent(title) {
+            Text(value).monospacedDigit().privacySensitive()
+        }
     }
 }
