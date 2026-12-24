@@ -79,4 +79,19 @@ final class PositionGroupTests: XCTestCase {
         let groups = PositionGroup.groups(wallets: [a, b], data: cache)
         XCTAssertEqual(groups.map(\.key.coin), ["BTC", "ETH", "SOL"])
     }
+
+    func testDirectGroupLookupMatchesFullGrouping() throws {
+        let cache = [
+            a.id: try data(core: [positionJSON(coin: "ETH", size: 2, pnl: 10, liq: 90),
+                                  positionJSON(coin: "BTC", size: -1, pnl: 5, liq: nil)]),
+            b.id: try data(core: [positionJSON(coin: "ETH", size: 3, pnl: -4, liq: 50)])
+        ]
+        let key = PositionGroupKey(dex: "", coin: "ETH", isLong: true)
+        let direct = try XCTUnwrap(PositionGroup.group(for: key, wallets: [a, b], data: cache))
+        XCTAssertEqual(direct.totalSize, 5, accuracy: 1e-9)
+        XCTAssertEqual(direct.unrealizedPnl, 6, accuracy: 1e-9)
+        XCTAssertEqual(direct.holdings.map(\.wallet.id), [b.id, a.id])
+        XCTAssertNil(PositionGroup.group(for: PositionGroupKey(dex: "", coin: "SOL", isLong: true),
+                                         wallets: [a, b], data: cache))
+    }
 }

@@ -32,13 +32,13 @@ struct PortfolioPoint: Decodable, Equatable {
     }
 }
 
-struct PortfolioWindow: Decodable {
+struct PortfolioWindow: Decodable, Equatable {
     let accountValueHistory: [PortfolioPoint]
     let pnlHistory: [PortfolioPoint]
 }
 
 /// Decodes Hyperliquid's `[[periodKey, window], …]` tuple array into a keyed lookup.
-struct PortfolioResponse: Decodable {
+struct PortfolioResponse: Decodable, Equatable {
     let windows: [String: PortfolioWindow]
 
     init(windows: [String: PortfolioWindow]) { self.windows = windows }
@@ -61,5 +61,28 @@ struct PortfolioResponse: Decodable {
 
     func pnlSeries(_ period: PortfolioPeriod) -> [PortfolioPoint] {
         windows[period.apiKey]?.pnlHistory ?? []
+    }
+}
+
+/// Lightweight decoder for the widget extension: only materializes the `day`
+/// window and skips `week`, `month`, and `allTime` point arrays.
+struct DayPortfolioResponse: Decodable {
+    let portfolio: PortfolioResponse
+
+    private struct Ignored: Decodable {}
+
+    init(from decoder: Decoder) throws {
+        var outer = try decoder.unkeyedContainer()
+        var result: [String: PortfolioWindow] = [:]
+        while !outer.isAtEnd {
+            var pair = try outer.nestedUnkeyedContainer()
+            let key = try pair.decode(String.self)
+            if key == PortfolioPeriod.day.apiKey {
+                result[key] = try pair.decode(PortfolioWindow.self)
+            } else {
+                _ = try pair.decode(Ignored.self)
+            }
+        }
+        portfolio = PortfolioResponse(windows: result)
     }
 }

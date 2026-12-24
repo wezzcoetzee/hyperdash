@@ -98,9 +98,8 @@ struct DashboardView: View {
                     .redacted(reason: loading ? .placeholder : [])
             }
         case .positions:
-            let positionGroups = PositionGroup.groups(wallets: store.wallets, data: walletData.data)
-            if !positionGroups.isEmpty {
-                PositionGroupsSection(groups: positionGroups)
+            if !model.positionGroups.isEmpty {
+                PositionGroupsSection(groups: model.positionGroups)
                     .redacted(reason: loading ? .placeholder : [])
             }
         case .openInterest:

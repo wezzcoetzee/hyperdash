@@ -8,21 +8,27 @@ enum PortfolioAggregator {
         guard !nonEmpty.isEmpty else { return [] }
         if nonEmpty.count == 1 { return nonEmpty[0] }
 
-        let timestamps = Set(nonEmpty.flatMap { $0.map(\.date) }).sorted()
         let sorted = nonEmpty.map { $0.sorted { $0.date < $1.date } }
+        let timestamps = Set(sorted.flatMap { $0.map(\.date) }).sorted()
 
-        return timestamps.map { t in
-            let total = sorted.reduce(0.0) { acc, s in
-                acc + (Self.value(in: s, atOrBefore: t) ?? 0)
+        var indices = Array(repeating: 0, count: sorted.count)
+        var current = Array(repeating: 0.0, count: sorted.count)
+        var result: [PortfolioPoint] = []
+        result.reserveCapacity(timestamps.count)
+
+        for t in timestamps {
+            var total = 0.0
+            for i in sorted.indices {
+                let s = sorted[i]
+                var idx = indices[i]
+                while idx < s.count, s[idx].date <= t {
+                    current[i] = s[idx].value
+                    idx += 1
+                }
+                indices[i] = idx
+                total += current[i]
             }
-            return PortfolioPoint(date: t, value: total)
-        }
-    }
-
-    private static func value(in series: [PortfolioPoint], atOrBefore t: Date) -> Double? {
-        var result: Double?
-        for p in series {
-            if p.date <= t { result = p.value } else { break }
+            result.append(PortfolioPoint(date: t, value: total))
         }
         return result
     }

@@ -123,7 +123,7 @@ struct PositionGroupDetailView: View {
     }
 
     private var group: PositionGroup? {
-        PositionGroup.groups(wallets: store.wallets, data: walletData.data).first { $0.key == key }
+        PositionGroup.group(for: key, wallets: store.wallets, data: walletData.data)
     }
 
     /// Trading and price alerts resolve coins against the core DEX only.

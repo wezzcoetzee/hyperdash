@@ -62,8 +62,17 @@ enum KeyStore {
         return hex
     }
 
+    /// Checks existence without requesting `kSecReturnData`, avoiding decrypting
+    /// and allocating private key material just to render UI state.
     static func hasAgentKey(for walletID: UUID) -> Bool {
-        agentKey(for: walletID) != nil
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: walletID.uuidString,
+            kSecAttrSynchronizable as String: kSecAttrSynchronizableAny,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        return SecItemCopyMatching(query as CFDictionary, nil) == errSecSuccess
     }
 
     static func deleteAgentKey(for walletID: UUID) throws {

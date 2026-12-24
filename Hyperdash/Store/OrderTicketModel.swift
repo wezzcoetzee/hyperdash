@@ -78,8 +78,10 @@ final class OrderTicketModel: ObservableObject {
     }
 
     /// Keeps the coin's limits and mark current while the ticket is open.
-    /// Restart it (`.task(id: coin)`) whenever the coin changes.
-    func track(session: HyperliquidSession) async {
+    /// Restart it (`.task(id: coin)`) whenever the coin changes. Prefers live
+    /// WebSocket mids from `walletData` when available, falling back to HTTP
+    /// polling only when no live mid has arrived yet.
+    func track(session: HyperliquidSession, walletData: WalletDataStore? = nil) async {
         if coins.isEmpty { coins = (try? await session.meta.tradablePerpCoins()) ?? [] }
         guard let asset = try? await session.meta.perpAsset(coin: coin), !Task.isCancelled else { return }
         maxLeverage = asset.maxLeverage
@@ -88,11 +90,20 @@ final class OrderTicketModel: ObservableObject {
         leverage = min(current ?? 10, asset.maxLeverage)
 
         while !Task.isCancelled {
+            if let live = walletData?.liveCoreMids[asset.midKey], live > 0 {
+                applyMark(live)
+                try? await Task.sleep(for: .seconds(1))
+                continue
+            }
             if let price = try? await session.info.allMids()[asset.midKey], price > 0, !Task.isCancelled {
-                mark = price
-                if isLimit, limitPrice.value == 0 { limitPrice.set(price) }
+                applyMark(price)
             }
             try? await Task.sleep(for: Self.refreshInterval)
         }
+    }
+
+    private func applyMark(_ price: Double) {
+        mark = price
+        if isLimit, limitPrice.value == 0 { limitPrice.set(price) }
     }
 }

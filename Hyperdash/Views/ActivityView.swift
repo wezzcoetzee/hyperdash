@@ -112,12 +112,23 @@ struct ActivityView: View {
         return Self.formatted(model.month, sameYear ? "LLLL" : "LLLL yyyy", model.calendar)
     }
 
+    private static let dateFormatterCache = NSCache<NSString, DateFormatter>()
+
     static func formatted(_ date: Date, _ format: String, _ calendar: Calendar) -> String {
-        let formatter = DateFormatter()
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.locale = calendar.locale ?? .current
-        formatter.dateFormat = format
+        let locale = calendar.locale ?? .current
+        let key = "\(format)|\(calendar.identifier)|\(calendar.timeZone.identifier)|\(locale.identifier)" as NSString
+        let formatter: DateFormatter
+        if let cached = dateFormatterCache.object(forKey: key) {
+            formatter = cached
+        } else {
+            let f = DateFormatter()
+            f.calendar = calendar
+            f.timeZone = calendar.timeZone
+            f.locale = locale
+            f.dateFormat = format
+            dateFormatterCache.setObject(f, forKey: key)
+            formatter = f
+        }
         return formatter.string(from: date)
     }
 

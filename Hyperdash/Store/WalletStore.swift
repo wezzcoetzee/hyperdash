@@ -13,6 +13,9 @@ final class WalletStore: ObservableObject {
     private let storageKey = "wallets.v1"
     private var iCloudSyncEnabled: Bool
     private var observer: NSObjectProtocol?
+    /// Cached agent-key presence per wallet so SwiftUI rows never invoke
+    /// synchronous Keychain IPC during body evaluation.
+    private var walletsWithAgentKeys: Set<UUID> = []
 
     init(
         defaults: UserDefaults = .standard,
@@ -41,6 +44,12 @@ final class WalletStore: ObservableObject {
         }
     }
 
+    deinit {
+        if let observer {
+            NotificationCenter.default.removeObserver(observer)
+        }
+    }
+
     func add(
         name: String,
         address: String,
@@ -52,6 +61,7 @@ final class WalletStore: ObservableObject {
         let wallet = Wallet(name: name, address: address, icon: icon, keyAddedAt: hasKey ? Date() : nil)
         if let key = agentKeyHex, !key.isEmpty {
             try KeyStore.saveAgentKey(normalizeKey(key), for: wallet.id, synchronizable: synchronizable)
+            walletsWithAgentKeys.insert(wallet.id)
         }
         wallets.append(wallet)
         persist()
@@ -67,8 +77,10 @@ final class WalletStore: ObservableObject {
         let hasKey = keyHex.map { !$0.isEmpty } ?? false
         if let key = keyHex, !key.isEmpty {
             try KeyStore.saveAgentKey(normalizeKey(key), for: wallet.id, synchronizable: synchronizable)
+            walletsWithAgentKeys.insert(wallet.id)
         } else {
             try KeyStore.deleteAgentKey(for: wallet.id)
+            walletsWithAgentKeys.remove(wallet.id)
         }
         if let index = wallets.firstIndex(where: { $0.id == wallet.id }) {
             wallets[index].keyAddedAt = hasKey ? Date() : nil
@@ -83,12 +95,13 @@ final class WalletStore: ObservableObject {
 
     func remove(_ wallet: Wallet) {
         try? KeyStore.deleteAgentKey(for: wallet.id)
+        walletsWithAgentKeys.remove(wallet.id)
         wallets.removeAll { $0.id == wallet.id }
         persist()
     }
 
     func hasAgentKey(_ wallet: Wallet) -> Bool {
-        KeyStore.hasAgentKey(for: wallet.id)
+        walletsWithAgentKeys.contains(wallet.id)
     }
 
     func agentKey(_ wallet: Wallet) -> String? {
@@ -134,6 +147,7 @@ final class WalletStore: ObservableObject {
         if let data = cloudData ?? defaults.data(forKey: storageKey),
            let decoded = try? JSONDecoder().decode([Wallet].self, from: data) {
             wallets = decoded
+            refreshAgentKeyCache()
         }
     }
 
@@ -142,8 +156,13 @@ final class WalletStore: ObservableObject {
         if let data = ubiquitous.data(forKey: storageKey),
            let decoded = try? JSONDecoder().decode([Wallet].self, from: data) {
             wallets = decoded
+            refreshAgentKeyCache()
             defaults.set(data, forKey: storageKey)
         }
+    }
+
+    private func refreshAgentKeyCache() {
+        walletsWithAgentKeys = Set(wallets.filter { KeyStore.hasAgentKey(for: $0.id) }.map(\.id))
     }
 
     private func encodedWallets() -> Data? {

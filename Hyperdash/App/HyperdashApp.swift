@@ -54,10 +54,17 @@ struct HyperdashApp: App {
         }
     }
 
-    /// Restarts the refresh loop when the app activates, the network switches,
-    /// or wallets are added or removed. Sorted so reordering doesn't restart it.
+    /// Only poll or open the live WebSocket when active and unlocked so the
+    /// lock screen never burns RAM, network, or battery in the background.
+    private var canSyncLive: Bool {
+        scenePhase == .active && (!settings.biometricLockEnabled || lock.isUnlocked)
+    }
+
+    /// Restarts the refresh loop when the app activates/unlocks, the network
+    /// switches, or wallets are added or removed. Sorted so reordering doesn't
+    /// restart it.
     private var autoRefreshKey: String {
-        "\(scenePhase)-\(settings.network.rawValue)-\(walletStore.wallets.map(\.id.uuidString).sorted().joined())"
+        "\(canSyncLive)-\(settings.network.rawValue)-\(walletStore.wallets.map(\.id.uuidString).sorted().joined())"
     }
 
     /// What the widget fetches on its own, mirrored into the App Group.
@@ -66,23 +73,24 @@ struct HyperdashApp: App {
     }
 
     /// Refreshes every wallet now and every 30s after, only while the scene is
-    /// active. Leaving the foreground changes the key, which cancels the loop.
+    /// active and unlocked. Leaving the foreground or locking cancels the loop.
     private func autoRefresh() async {
-        guard scenePhase == .active else { return }
+        guard canSyncLive else { return }
         while !Task.isCancelled {
             await walletData.load(wallets: walletStore.wallets, session: settings.session)
             try? await Task.sleep(for: .seconds(30))
         }
     }
 
-    /// Restarts the live feed when the app activates or the network switches.
-    private var liveMidsKey: String { "\(scenePhase)-\(settings.network.rawValue)" }
+    /// Restarts the live feed when the app activates/unlocks or the network switches.
+    private var liveMidsKey: String { "\(canSyncLive)-\(settings.network.rawValue)" }
 
     /// Reprices cached wallets from the live mids feed while the scene is
-    /// active. The feed keeps only its newest update, so sleeping after each
-    /// apply caps repaints at one per second without dropping the latest prices.
+    /// active and unlocked. The feed keeps only its newest update, so sleeping
+    /// after each apply caps repaints at one per second without dropping the
+    /// latest prices.
     private func followLiveMids() async {
-        guard scenePhase == .active else { return }
+        guard canSyncLive else { return }
         let network = settings.network
         for await mids in MidsFeed.stream(network: network) {
             walletData.apply(coreMids: mids, network: network)

@@ -30,6 +30,8 @@ extension Error {
 }
 
 struct HyperliquidClient {
+    private static let decoder = JSONDecoder()
+
     let network: HyperliquidNetwork
     var transport: HTTPTransport = URLSessionTransport()
 
@@ -51,7 +53,7 @@ struct HyperliquidClient {
     func info<T: Decodable>(_ body: [String: Any], as type: T.Type) async throws -> T {
         let data = try await post(path: "info", body: body)
         do {
-            return try JSONDecoder().decode(T.self, from: data)
+            return try Self.decoder.decode(T.self, from: data)
         } catch {
             throw HyperliquidError.decoding("\(error)")
         }
@@ -60,7 +62,7 @@ struct HyperliquidClient {
     func exchange(envelope: [String: Any]) async throws -> ExchangeResponse {
         let data = try await post(path: "exchange", body: envelope)
         do {
-            return try JSONDecoder().decode(ExchangeResponse.self, from: data)
+            return try Self.decoder.decode(ExchangeResponse.self, from: data)
         } catch {
             let raw = String(data: data, encoding: .utf8) ?? ""
             throw HyperliquidError.decoding("\(error). Raw: \(raw)")
