@@ -60,14 +60,22 @@ struct PortfolioProvider: TimelineProvider {
         let client = HyperliquidClient(network: feed.network)
         let info = InfoService(client: client, meta: MetaService(client: client))
         do {
+            // Fetch core mids once and skip open orders + non-day portfolio
+            // windows to stay well under the widget extension's memory limit.
+            let coreMids = try? await info.allMids()
             let wallets = try await withThrowingTaskGroup(
                 of: (value: Double, portfolio: PortfolioResponse).self
             ) { group in
                 for address in feed.addresses {
                     group.addTask {
-                        async let snapshot = info.snapshot(address: address)
+                        async let snapshot = info.snapshot(
+                            address: address,
+                            prefetchedCoreMids: coreMids,
+                            includeOpenOrders: false
+                        )
                         // A missing portfolio only blanks the change and sparkline.
-                        let portfolio = (try? await info.portfolio(address: address)) ?? PortfolioResponse(windows: [:])
+                        let portfolio = (try? await info.dayPortfolio(address: address))
+                            ?? PortfolioResponse(windows: [:])
                         return ((try await snapshot).accountBalanceUSDC, portfolio)
                     }
                 }

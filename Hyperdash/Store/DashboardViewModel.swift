@@ -37,34 +37,50 @@ final class DashboardViewModel: ObservableObject {
         let wallet: Wallet
         let snapshot: WalletSnapshot
         let portfolio: PortfolioResponse
+        let fetchedAt: Date
+    }
+
+    private struct PortfolioVersion: Equatable {
+        let id: UUID
+        let fetchedAt: Date
     }
 
     @Published private(set) var totals = Totals()
     @Published private(set) var portfolios: [PortfolioResponse] = []
+    @Published private(set) var accountValueChart: [PortfolioPoint] = []
+    @Published private(set) var pnlChart: [PortfolioPoint] = []
     @Published private(set) var topWinner: WalletPnL?
     @Published private(set) var topLoser: WalletPnL?
     @Published private(set) var topDollarWinner: WalletPnL?
     @Published private(set) var spotHoldings: [SpotHolding] = []
+    @Published private(set) var positionGroups: [PositionGroup] = []
     @Published var chartPeriod = AppSettings.chartPeriod {
-        didSet { AppSettings.chartPeriod = chartPeriod }
+        didSet {
+            AppSettings.chartPeriod = chartPeriod
+            recomputeCharts()
+        }
     }
 
-    var accountValueChart: [PortfolioPoint] {
-        PortfolioAggregator.sum(portfolios.map { $0.accountValueSeries(chartPeriod) })
-    }
-
-    var pnlChart: [PortfolioPoint] {
-        PortfolioAggregator.sum(portfolios.map { $0.pnlSeries(chartPeriod) })
-    }
+    /// Tracks `(walletID, fetchedAt)` so 1-second live mids repricing (which
+    /// preserves `fetchedAt` and `portfolio`) skips re-aggregating charts.
+    private var lastPortfolioVersions: [PortfolioVersion] = []
 
     /// Re-derives every figure from the cached data, in wallet order. Wallets
     /// with nothing cached yet are left out rather than counted as zero.
     func update(wallets: [Wallet], data: [UUID: WalletData]) {
         let results = wallets.compactMap { wallet in
-            data[wallet.id].map { Entry(wallet: wallet, snapshot: $0.snapshot, portfolio: $0.portfolio) }
+            data[wallet.id].map {
+                Entry(wallet: wallet, snapshot: $0.snapshot, portfolio: $0.portfolio, fetchedAt: $0.fetchedAt)
+            }
         }
 
-        portfolios = results.map(\.portfolio)
+        let versions = results.map { PortfolioVersion(id: $0.wallet.id, fetchedAt: $0.fetchedAt) }
+        if versions != lastPortfolioVersions {
+            lastPortfolioVersions = versions
+            portfolios = results.map(\.portfolio)
+            recomputeCharts()
+        }
+
         var next = results.reduce(into: Totals()) { acc, r in
             acc.balance += r.snapshot.accountBalanceUSDC
             acc.openPnl += r.snapshot.totalUnrealizedPnl
@@ -75,6 +91,12 @@ final class DashboardViewModel: ObservableObject {
         totals = next
         rankPnL(results)
         spotHoldings = Self.mergeSpot(results)
+        positionGroups = PositionGroup.groups(wallets: wallets, data: data)
+    }
+
+    private func recomputeCharts() {
+        accountValueChart = PortfolioAggregator.sum(portfolios.map { $0.accountValueSeries(chartPeriod) })
+        pnlChart = PortfolioAggregator.sum(portfolios.map { $0.pnlSeries(chartPeriod) })
     }
 
     /// Only wallets with a positive balance and non-zero open PnL are ranked, so

@@ -8,6 +8,7 @@ struct OrderTicketView: View {
     let onCompleted: () -> Void
 
     @EnvironmentObject private var settings: AppSettings
+    @EnvironmentObject private var walletData: WalletDataStore
     @Environment(\.dismiss) private var dismiss
     @StateObject private var model: OrderTicketModel
     @State private var confirming: TradeContext?
@@ -80,7 +81,7 @@ struct OrderTicketView: View {
                 }
             }
         }
-        .task(id: model.coin) { await model.track(session: settings.session) }
+        .task(id: model.coin) { await model.track(session: settings.session, walletData: walletData) }
         .sheet(item: $confirming, onDismiss: finishIfTraded) { context in
             TradeConfirmationView(wallet: wallet, context: context, session: settings.session) {
                 traded = true

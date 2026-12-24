@@ -19,6 +19,11 @@ final class ActivityViewModel: ObservableObject {
     let calendar: Calendar
     private let now: () -> Date
 
+    /// Caps how many historical months stay resident in memory at once so
+    /// browsing back through a busy account's history doesn't grow RAM unboundedly.
+    private static let maxCachedMonths = 6
+    private var cacheOrder: [Key] = []
+
     @Published private(set) var month: Date
     @Published var selectedDay: Date?
     @Published private var months: [Key: ActivityMonth] = [:]
@@ -64,7 +69,10 @@ final class ActivityViewModel: ObservableObject {
     func load(_ monthStart: Date, session: HyperliquidSession, force: Bool = false) async {
         let network = session.network
         let key = Key(network: network, month: monthStart)
-        if months[key] != nil, !force { return }
+        if months[key] != nil, !force {
+            touchCache(key)
+            return
+        }
         failedMonths.remove(key)
 
         let window = ActivityMonth.fetchWindowMs(containing: monthStart, calendar: calendar)
@@ -73,12 +81,27 @@ final class ActivityViewModel: ObservableObject {
                 address: wallet.address, startMs: window.start, endMs: window.end)
             guard !Task.isCancelled else { return }
             months[key] = ActivityMonth(fills: fills, containing: monthStart, calendar: calendar)
+            touchCache(key)
+            evictIfNeeded(keeping: Key(network: network, month: currentMonthStart))
             if monthStart == month, selectedDay == nil {
                 selectedDay = defaultSelection(in: monthStart, network: network)
             }
         } catch {
             guard !Task.isCancelled else { return }
             if months[key] == nil { failedMonths.insert(key) }
+        }
+    }
+
+    private func touchCache(_ key: Key) {
+        cacheOrder.removeAll { $0 == key }
+        cacheOrder.append(key)
+    }
+
+    private func evictIfNeeded(keeping currentKey: Key) {
+        while months.count > Self.maxCachedMonths,
+              let oldestIndex = cacheOrder.firstIndex(where: { $0 != currentKey }) {
+            let evicted = cacheOrder.remove(at: oldestIndex)
+            months.removeValue(forKey: evicted)
         }
     }
 }

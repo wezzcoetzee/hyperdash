@@ -85,7 +85,14 @@ final class WalletDetailViewModel: ObservableObject {
         isObserving = true
         let entry = store.$data.map { [id = wallet.id] in $0[id] }
         entry.map { $0?.snapshot }.assign(to: &$snapshot)
-        entry.map { $0?.portfolio }.assign(to: &$portfolio)
-        entry.map { $0?.fetchedAt }.assign(to: &$fetchedAt)
+        // Live mids repricing keeps `fetchedAt` and `portfolio` unchanged;
+        // skip re-publishing them every second so charts don't redraw needlessly.
+        entry
+            .removeDuplicates { lhs, rhs in
+                lhs?.fetchedAt == rhs?.fetchedAt && (lhs?.portfolio == nil) == (rhs?.portfolio == nil)
+            }
+            .map { $0?.portfolio }
+            .assign(to: &$portfolio)
+        entry.map { $0?.fetchedAt }.removeDuplicates().assign(to: &$fetchedAt)
     }
 }

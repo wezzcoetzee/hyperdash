@@ -60,4 +60,24 @@ struct PositionGroup: Identifiable {
             }
         }
     }
+
+    /// Resolves a single group without grouping and sorting every other open
+    /// position across all wallets.
+    static func group(for key: PositionGroupKey, wallets: [Wallet], data: [UUID: WalletData]) -> PositionGroup? {
+        var held: [Holding] = []
+        for wallet in wallets {
+            guard let snapshot = data[wallet.id]?.snapshot else { continue }
+            for entry in snapshot.openPositions
+            where entry.dex == key.dex && entry.position.coin == key.coin && entry.position.isLong == key.isLong {
+                let position = entry.position
+                let mark = snapshot.mark(for: entry)
+                let liq = mark.flatMap { position.liquidationDistancePct(markPrice: $0) }
+                held.append(Holding(
+                    wallet: wallet, position: position, liquidationPct: liq, mark: mark,
+                    protection: ProtectionLevels(coin: position.coin, orders: snapshot.openOrders)))
+            }
+        }
+        guard !held.isEmpty else { return nil }
+        return PositionGroup(key: key, holdings: held.sorted { $0.position.notionalValue > $1.position.notionalValue })
+    }
 }

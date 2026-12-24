@@ -34,6 +34,20 @@ final class WidgetDataTests: XCTestCase {
         XCTAssertEqual(summary.dayHistory, [])
     }
 
+    func testDayPortfolioDecoderSkipsOtherWindows() throws {
+        let json = """
+        [
+          ["day", {"accountValueHistory": [[1000, "100"]], "pnlHistory": [[1000, "5"]]}],
+          ["week", {"accountValueHistory": [[1000, "90"]], "pnlHistory": [[1000, "1"]]}],
+          ["allTime", {"accountValueHistory": [[1000, "50"]], "pnlHistory": [[1000, "0"]]}]
+        ]
+        """
+        let decoded = try JSONDecoder().decode(DayPortfolioResponse.self, from: Data(json.utf8))
+        XCTAssertEqual(decoded.portfolio.windows.keys.sorted(), ["day"])
+        XCTAssertEqual(decoded.portfolio.accountValueSeries(.day).count, 1)
+        XCTAssertEqual(decoded.portfolio.accountValueSeries(.allTime), [])
+    }
+
     // MARK: - WidgetFeed
 
     private func scratchDefaults() -> UserDefaults {

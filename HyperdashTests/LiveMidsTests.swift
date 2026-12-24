@@ -68,6 +68,10 @@ final class LiveMidsTests: XCTestCase {
         let spotRepriced = snapshot.repriced(coreMids: ["@1": 1.0])
         XCTAssertEqual(spotRepriced.spotUSDValue, 110.0)
         XCTAssertEqual(spotRepriced.mark(for: try XCTUnwrap(spotRepriced.openPositions.first { $0.dex.isEmpty })), 2000)
+
+        // Unrelated or unchanged mids skip allocating a new snapshot.
+        XCTAssertNil(snapshot.repricedIfChanged(coreMids: ["DOGE": 0.25, "ETH": 2000.0, "@1": 0.5]))
+        XCTAssertNotNil(snapshot.repricedIfChanged(coreMids: ["ETH": 2001.0]))
     }
 
     func testDecodesAllMidsMessage() {

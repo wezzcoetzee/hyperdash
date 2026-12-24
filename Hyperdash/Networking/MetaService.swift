@@ -15,10 +15,23 @@ struct AssetInfo {
 }
 
 actor MetaService {
+    private struct IndexedPerpMeta {
+        let meta: PerpMeta
+        let indexByCoin: [String: Int]
+    }
+
+    private struct IndexedSpotMeta {
+        let usdcPairs: [String: (pair: SpotMeta.Pair, token: SpotMeta.Token)]
+        let pairIndexByName: [String: Int]
+    }
+
     private let client: HyperliquidClient
-    private var perp: PerpMeta?
-    private var spot: SpotMeta?
+    private var perp: IndexedPerpMeta?
+    private var perpTask: Task<IndexedPerpMeta, Error>?
+    private var spot: IndexedSpotMeta?
+    private var spotTask: Task<IndexedSpotMeta, Error>?
     private var builderDexes: [String]?
+    private var builderDexesTask: Task<[String], Never>?
 
     init(client: HyperliquidClient) {
         self.client = client
@@ -46,42 +59,95 @@ actor MetaService {
     ///
     /// A node that doesn't serve `perpDexs` means "core DEX only" rather than a
     /// failed snapshot, so an unusable response caches as an empty list.
+    /// Concurrent callers share one in-flight request.
     func builderDexNames() async -> [String] {
         if let builderDexes { return builderDexes }
-        struct Dex: Decodable { let name: String }
-        let raw = (try? await client.info(["type": "perpDexs"], as: [Dex?].self)) ?? []
-        let names = raw.compactMap { $0?.name }.filter { !$0.isEmpty }
+        if let task = builderDexesTask { return await task.value }
+        let client = self.client
+        let task = Task<[String], Never> {
+            struct Dex: Decodable { let name: String }
+            let raw = (try? await client.info(["type": "perpDexs"], as: [Dex?].self)) ?? []
+            return raw.compactMap { $0?.name }.filter { !$0.isEmpty }
+        }
+        builderDexesTask = task
+        let names = await task.value
         builderDexes = names
+        builderDexesTask = nil
         return names
     }
 
-    private func perpMeta() async throws -> PerpMeta {
+    private func perpMeta() async throws -> IndexedPerpMeta {
         if let perp { return perp }
-        let meta = try await client.info(["type": "meta"], as: PerpMeta.self)
-        perp = meta
-        return meta
+        if let task = perpTask { return try await task.value }
+        let client = self.client
+        let task = Task<IndexedPerpMeta, Error> {
+            let meta = try await client.info(["type": "meta"], as: PerpMeta.self)
+            let indexByCoin = Dictionary(
+                meta.universe.enumerated().map { ($0.element.name, $0.offset) },
+                uniquingKeysWith: { first, _ in first }
+            )
+            return IndexedPerpMeta(meta: meta, indexByCoin: indexByCoin)
+        }
+        perpTask = task
+        do {
+            let indexed = try await task.value
+            perp = indexed
+            perpTask = nil
+            return indexed
+        } catch {
+            perpTask = nil
+            throw error
+        }
     }
 
-    private func spotMeta() async throws -> SpotMeta {
+    private func spotMeta() async throws -> IndexedSpotMeta {
         if let spot { return spot }
-        let meta = try await client.info(["type": "spotMeta"], as: SpotMeta.self)
-        spot = meta
-        return meta
+        if let task = spotTask { return try await task.value }
+        let client = self.client
+        let task = Task<IndexedSpotMeta, Error> {
+            let meta = try await client.info(["type": "spotMeta"], as: SpotMeta.self)
+            let tokensByIndex = Dictionary(
+                meta.tokens.map { ($0.index, $0) },
+                uniquingKeysWith: { first, _ in first }
+            )
+            let usdcIndex = meta.tokens.first(where: { $0.name == "USDC" })?.index ?? 0
+            var pairs: [String: (pair: SpotMeta.Pair, token: SpotMeta.Token)] = [:]
+            var pairNames: [String: Int] = [:]
+            for pair in meta.universe {
+                pairNames[pair.name] = pair.index
+                if pair.tokens.count == 2, pair.tokens[1] == usdcIndex,
+                   let token = tokensByIndex[pair.tokens[0]],
+                   pairs[token.name] == nil {
+                    pairs[token.name] = (pair, token)
+                }
+            }
+            return IndexedSpotMeta(usdcPairs: pairs, pairIndexByName: pairNames)
+        }
+        spotTask = task
+        do {
+            let indexed = try await task.value
+            spot = indexed
+            spotTask = nil
+            return indexed
+        } catch {
+            spotTask = nil
+            throw error
+        }
     }
 
     func perpAsset(coin: String) async throws -> AssetInfo {
-        let meta = try await perpMeta()
-        guard let index = meta.universe.firstIndex(where: { $0.name == coin }) else {
+        let indexed = try await perpMeta()
+        guard let index = indexed.indexByCoin[coin] else {
             throw HyperliquidError.exchange("Unknown perp asset \(coin)")
         }
-        let asset = meta.universe[index]
+        let asset = indexed.meta.universe[index]
         return AssetInfo(assetId: index, szDecimals: asset.szDecimals, isSpot: false, midKey: coin,
                          maxLeverage: asset.maxLeverage ?? 1)
     }
 
     /// Core-DEX perps that can still be opened, in the exchange's own order.
     func tradablePerpCoins() async throws -> [String] {
-        try await perpMeta().universe.filter { $0.isDelisted != true }.map(\.name)
+        try await perpMeta().meta.universe.filter { $0.isDelisted != true }.map(\.name)
     }
 
     /// Resolves the asset id for an existing open order's `coin` field, which
@@ -91,13 +157,13 @@ actor MetaService {
             return 10000 + index
         }
         if coin.contains("/") {
-            let meta = try await spotMeta()
-            if let pair = meta.universe.first(where: { $0.name == coin }) {
-                return 10000 + pair.index
+            let indexed = try await spotMeta()
+            if let index = indexed.pairIndexByName[coin] {
+                return 10000 + index
             }
         }
-        let meta = try await perpMeta()
-        if let index = meta.universe.firstIndex(where: { $0.name == coin }) {
+        let indexed = try await perpMeta()
+        if let index = indexed.indexByCoin[coin] {
             return index
         }
         throw HyperliquidError.exchange("Unknown order asset \(coin)")
@@ -118,12 +184,6 @@ actor MetaService {
     }
 
     private func usdcPair(for coin: String) async throws -> (pair: SpotMeta.Pair, token: SpotMeta.Token)? {
-        let meta = try await spotMeta()
-        guard let token = meta.tokens.first(where: { $0.name == coin }) else { return nil }
-        let usdcIndex = meta.tokens.first(where: { $0.name == "USDC" })?.index ?? 0
-        guard let pair = meta.universe.first(where: { $0.tokens.count == 2 && $0.tokens[0] == token.index && $0.tokens[1] == usdcIndex }) else {
-            return nil
-        }
-        return (pair, token)
+        try await spotMeta().usdcPairs[coin]
     }
 }

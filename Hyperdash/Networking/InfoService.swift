@@ -152,10 +152,34 @@ struct WalletSnapshot {
     /// positions are revalued. Builder-DEX positions and mids are untouched,
     /// since the feed doesn't carry them.
     func repriced(coreMids: [String: Double]) -> WalletSnapshot {
+        repricedIfChanged(coreMids: coreMids) ?? self
+    }
+
+    /// Reprices only when at least one held core perp or spot asset has a new
+    /// mark in `coreMids`; returns `nil` when nothing relevant changed so
+    /// callers can skip redundant allocations and SwiftUI invalidations.
+    func repricedIfChanged(coreMids: [String: Double]) -> WalletSnapshot? {
+        var nextCore = mids[""] ?? [:]
+        var changed = false
+
+        for position in perps.openPositions {
+            if let fresh = coreMids[position.coin], nextCore[position.coin] != fresh {
+                nextCore[position.coin] = fresh
+                changed = true
+            }
+        }
+        for key in spotMidKeys.values {
+            if let fresh = coreMids[key], nextCore[key] != fresh {
+                nextCore[key] = fresh
+                changed = true
+            }
+        }
+        guard changed else { return nil }
+
         var nextMids = mids
-        nextMids[""] = (mids[""] ?? [:]).merging(coreMids) { _, new in new }
+        nextMids[""] = nextCore
         return WalletSnapshot(
-            perps: perps.repriced(marks: coreMids), builderPerps: builderPerps,
+            perps: perps.repriced(marks: nextCore), builderPerps: builderPerps,
             spot: spot, openOrders: openOrders, abstraction: abstraction,
             mids: nextMids, spotMidKeys: spotMidKeys
         )
@@ -242,6 +266,12 @@ struct InfoService {
         try await client.info(["type": "portfolio", "user": address], as: PortfolioResponse.self)
     }
 
+    /// Decodes only the `day` window of `/info` `portfolio`, avoiding allocating
+    /// full `week`/`month`/`allTime` series in memory-constrained widgets.
+    func dayPortfolio(address: String) async throws -> PortfolioResponse {
+        try await client.info(["type": "portfolio", "user": address], as: DayPortfolioResponse.self).portfolio
+    }
+
     func extraAgents(address: String) async throws -> [ExtraAgent] {
         try await client.info(["type": "extraAgents", "user": address], as: [ExtraAgent].self)
     }
@@ -314,11 +344,25 @@ struct InfoService {
         }
     }
 
-    func snapshot(address: String) async throws -> WalletSnapshot {
+    private func openOrders(address: String, included: Bool) async throws -> [OpenOrder] {
+        guard included else { return [] }
+        return try await client.info(["type": "frontendOpenOrders", "user": address], as: [OpenOrder].self)
+    }
+
+    private func coreMids(prefetched: [String: Double]?) async throws -> [String: Double] {
+        if let prefetched { return prefetched }
+        return try await allMids()
+    }
+
+    func snapshot(
+        address: String,
+        prefetchedCoreMids: [String: Double]? = nil,
+        includeOpenOrders: Bool = true
+    ) async throws -> WalletSnapshot {
         async let perps = client.info(["type": "clearinghouseState", "user": address], as: PerpsState.self)
         async let spot = client.info(["type": "spotClearinghouseState", "user": address], as: SpotState.self)
-        async let orders = client.info(["type": "frontendOpenOrders", "user": address], as: [OpenOrder].self)
-        async let coreMids = allMids()
+        async let orders = openOrders(address: address, included: includeOpenOrders)
+        async let fetchedCoreMids = coreMids(prefetched: prefetchedCoreMids)
         async let mode = abstraction(address: address)
         async let builders = builderStates(address: address)
 
@@ -330,13 +374,34 @@ struct InfoService {
             }
         }
 
+        let perpsState = try await perps
         // Mids are only worth fetching for DEXs that turned out to hold something.
         let builderPerps = await builders
-        var mids = await builderMids(for: Array(builderPerps.keys))
-        mids[""] = try await coreMids
+        let rawBuilderMids = await builderMids(for: Array(builderPerps.keys))
+        let allCoreMids = try await fetchedCoreMids
+
+        // Retain only mids for coins and spot pairs this wallet actually holds,
+        // avoiding storing ~500+ unused market keys per cached wallet.
+        var relevantCoreMids: [String: Double] = [:]
+        for position in perpsState.openPositions {
+            if let mid = allCoreMids[position.coin] { relevantCoreMids[position.coin] = mid }
+        }
+        for key in spotMidKeys.values {
+            if let mid = allCoreMids[key] { relevantCoreMids[key] = mid }
+        }
+
+        var mids: [String: [String: Double]] = ["": relevantCoreMids]
+        for (dex, state) in builderPerps {
+            guard let dexMids = rawBuilderMids[dex] else { continue }
+            var relevantDexMids: [String: Double] = [:]
+            for position in state.openPositions {
+                if let mid = dexMids[position.coin] { relevantDexMids[position.coin] = mid }
+            }
+            mids[dex] = relevantDexMids
+        }
 
         return try await WalletSnapshot(
-            perps: perps, builderPerps: builderPerps,
+            perps: perpsState, builderPerps: builderPerps,
             spot: spotState, openOrders: orders, abstraction: mode,
             mids: mids, spotMidKeys: spotMidKeys
         )

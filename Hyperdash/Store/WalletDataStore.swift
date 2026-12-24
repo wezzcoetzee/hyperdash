@@ -55,6 +55,9 @@ final class WalletDataStore: ObservableObject {
     /// Wallets whose latest fetch failed, with the reason. Their `data` (if
     /// any) is the last good fetch: shown as last known, never traded on.
     @Published private(set) var failures: [UUID: String] = [:]
+    /// Latest core-DEX mids received from the live WebSocket feed or batch poll,
+    /// kept once here rather than duplicated across every cached wallet.
+    private(set) var liveCoreMids: [String: Double] = [:]
 
     /// Which network `data` belongs to; switching clears the cache so testnet
     /// figures never show under mainnet, and drops responses still in flight.
@@ -81,10 +84,18 @@ final class WalletDataStore: ObservableObject {
         if data.isEmpty { state = .loading }
 
         let previous = data
+        // Fetch core-DEX mids once for the entire batch rather than once per wallet.
+        let sharedCoreMids = try? await session.info.allMids()
+        if let sharedCoreMids, session.network == network {
+            liveCoreMids.merge(sharedCoreMids) { _, new in new }
+        }
         let outcomes = await withTaskGroup(of: (UUID, Result<WalletData, Error>).self) { group in
             for wallet in wallets {
                 group.addTask {
-                    (wallet.id, await Self.fetch(wallet, session: session, previous: previous[wallet.id]))
+                    (wallet.id, await Self.fetch(
+                        wallet, session: session, previous: previous[wallet.id],
+                        prefetchedCoreMids: sharedCoreMids
+                    ))
                 }
             }
             var acc: [(UUID, Result<WalletData, Error>)] = []
@@ -135,14 +146,26 @@ final class WalletDataStore: ObservableObject {
 
     /// Reprices every cached snapshot from a live core-DEX mids update. Keeps
     /// each `fetchedAt`: the data is no fresher, only its prices are. Mids from
-    /// another network (a socket outliving a network switch) are dropped.
+    /// another network (a socket outliving a network switch) are dropped, and
+    /// wallets with no changed held coins are left untouched.
     func apply(coreMids: [String: Double], network: HyperliquidNetwork) {
         guard network == self.network else { return }
-        data = data.mapValues { current in
-            WalletData(
-                snapshot: current.snapshot.repriced(coreMids: coreMids),
-                portfolio: current.portfolio, fetchedAt: current.fetchedAt
-            )
+        liveCoreMids.merge(coreMids) { _, new in new }
+        guard !data.isEmpty else { return }
+
+        var next = data
+        var anyChanged = false
+        for (id, current) in data {
+            if let repriced = current.snapshot.repricedIfChanged(coreMids: coreMids) {
+                next[id] = WalletData(
+                    snapshot: repriced,
+                    portfolio: current.portfolio, fetchedAt: current.fetchedAt
+                )
+                anyChanged = true
+            }
+        }
+        if anyChanged {
+            data = next
         }
     }
 
@@ -151,15 +174,21 @@ final class WalletDataStore: ObservableObject {
         self.network = network
         data = [:]
         failures = [:]
+        liveCoreMids = [:]
         state = .idle
     }
 
     /// A missing portfolio only blanks the charts, so it falls back to the last
     /// one fetched (or an empty one) instead of failing the wallet.
     private nonisolated static func fetch(
-        _ wallet: Wallet, session: HyperliquidSession, previous: WalletData?
+        _ wallet: Wallet,
+        session: HyperliquidSession,
+        previous: WalletData?,
+        prefetchedCoreMids: [String: Double]? = nil
     ) async -> Result<WalletData, Error> {
-        async let snapshot = session.info.snapshot(address: wallet.address)
+        async let snapshot = session.info.snapshot(
+            address: wallet.address, prefetchedCoreMids: prefetchedCoreMids
+        )
         let portfolio = (try? await session.info.portfolio(address: wallet.address))
             ?? previous?.portfolio ?? PortfolioResponse(windows: [:])
         do {
