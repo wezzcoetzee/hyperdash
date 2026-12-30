@@ -12,6 +12,15 @@ struct TradePlan {
     /// can be checked against the amount picked and the receipt can say what filled.
     let close: CloseSize?
 
+    /// Review rows that say nothing about the wallet's money. Every other row is
+    /// redacted in privacy mode, so a new row is hidden unless listed here.
+    private static let publicRows: Set<String> = [
+        "Market", "Side", "Action", "Leverage", "Mark price", "Limit (IOC)",
+        "Positions to close", "Orders to cancel"
+    ]
+
+    static func isPrivate(row label: String) -> Bool { !publicRows.contains(label) }
+
     init(rows: [(String, String)], warning: String?, actions: [MsgPackValue], close: CloseSize? = nil) {
         self.rows = rows
         self.warning = warning

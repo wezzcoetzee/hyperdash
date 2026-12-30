@@ -46,6 +46,8 @@ struct OrderTicketView: View {
                 Text(model.problem ?? " ")
                     .font(.footnote)
                     .foregroundStyle(.cautionText)
+                    // The margin message quotes the available balance.
+                    .privacySensitive(model.ticket(isLong: true).margin > model.available)
                     .frame(minHeight: 20)
                     .padding(.top, 8)
 
@@ -100,6 +102,7 @@ struct OrderTicketView: View {
                     .minimumScaleFactor(0.5)
                     .lineLimit(1)
                     .foregroundStyle(model.focus == .amount ? .primary : .secondary)
+                    .privacySensitive()
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Amount \(dollars(model.amount.text))")
@@ -107,6 +110,7 @@ struct OrderTicketView: View {
             Text(summary)
                 .font(.footnote.monospacedDigit())
                 .foregroundStyle(.secondary)
+                .privacySensitive()
 
             if model.isLimit {
                 Button { model.focus = .price } label: {

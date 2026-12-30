@@ -38,7 +38,8 @@ struct TradeConfirmationView: View {
                         CloseReceiptView(fill: fill, position: position, wallet: wallet, network: network,
                                          done: finish)
                     } else {
-                        result(icon: "checkmark.seal.fill", tint: .gain, title: "Success", message: receipt.message)
+                        result(icon: "checkmark.seal.fill", tint: .gain, title: "Success", message: receipt.message,
+                               isPrivate: true)
                     }
                 case .failed(let message):
                     result(icon: "xmark.octagon.fill", tint: .loss, title: "Failed",
@@ -83,6 +84,7 @@ struct TradeConfirmationView: View {
                     ForEach(plan.rows, id: \.0) { row in
                         LabeledContent(row.0) {
                             Text(row.1).monospacedDigit()
+                                .privacySensitive(TradePlan.isPrivate(row: row.0))
                         }
                     }
                 }
@@ -145,7 +147,8 @@ struct TradeConfirmationView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func result(icon: String, tint: Color, title: String, message: String) -> some View {
+    private func result(icon: String, tint: Color, title: String, message: String,
+                        isPrivate: Bool = false) -> some View {
         VStack(spacing: 16) {
             Image(systemName: icon).font(.system(size: 52)).foregroundStyle(tint)
             Text(title).font(.title2.weight(.bold))
@@ -153,6 +156,7 @@ struct TradeConfirmationView: View {
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
                 .padding(.horizontal)
+                .privacySensitive(isPrivate)
             Button("Done") { finish() }
                 .buttonStyle(.borderedProminent)
         }

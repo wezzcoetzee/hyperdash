@@ -50,6 +50,16 @@ final class TradeDeskTests: XCTestCase {
         XCTAssertNotNil(plan.warning)
     }
 
+    func testPrivacyModeHidesEverySizeAndValueInACloseReview() async throws {
+        let desk = makeDesk(vault: StubVault(key: agentKey))
+        let plan = try await desk.prepare(.closePosition(try longETH))
+
+        XCTAssertEqual(
+            plan.rows.map(\.0).filter(TradePlan.isPrivate(row:)),
+            ["Current position", "Close (sell)", "Value", "Remaining if filled", "Est. PnL before fees"]
+        )
+    }
+
     func testPrepareCloseAllBatchesReduceOnlyOrderAndCancel() async throws {
         let desk = makeDesk(vault: StubVault(key: agentKey))
         let order = try JSONDecoder().decode(OpenOrder.self, from: Data(#"""

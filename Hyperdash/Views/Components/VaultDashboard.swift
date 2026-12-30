@@ -161,6 +161,7 @@ struct SpotHoldingsCard: View {
                     .font(.caption2)
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
+                    .privacySensitive()
             }
             Spacer(minLength: 8)
             Text(holding.usdValue.map { Format.usd($0) } ?? "—")
