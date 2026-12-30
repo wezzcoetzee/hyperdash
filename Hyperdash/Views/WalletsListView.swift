@@ -8,6 +8,7 @@ struct WalletsListView: View {
     @EnvironmentObject private var walletData: WalletDataStore
     @EnvironmentObject private var alerts: AlertStore
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("wallets.groupByAccess") private var groupByAccess = true
     @State private var showingAdd = false
     /// True only while a finger is down on the eye; resets on release or cancel.
     @GestureState private var holdingPeek = false
@@ -24,13 +25,16 @@ struct WalletsListView: View {
             Group {
                 if store.wallets.isEmpty {
                     emptyState
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Theme.ocean)
                 } else {
                     list
                 }
             }
             .overlay {
                 if isPeeking {
-                    WalletPeekOverlay(wallets: store.wallets, data: walletData.data)
+                    WalletPeekOverlay(wallets: store.wallets, data: walletData.data,
+                                      staleIDs: Set(walletData.failures.keys))
                         .transition(.opacity)
                 }
             }
@@ -88,6 +92,7 @@ struct WalletsListView: View {
 
     private var sortMenu: some View {
         Menu {
+            Toggle("Group by trading access", isOn: $groupByAccess)
             Picker("Sort by", selection: $settings.walletSort) {
                 ForEach(WalletSort.allCases) { Text($0.label).tag($0) }
             }
@@ -96,34 +101,38 @@ struct WalletsListView: View {
         }
     }
 
+    private enum Access: String {
+        case trading = "Trading"
+        case watch = "Watch only"
+    }
+
     private var list: some View {
         let ordered = settings.walletSort.sorted(store.wallets, data: walletData.data)
+        let trading = ordered.filter { store.hasAgentKey($0) }
+        let watch = ordered.filter { !store.hasAgentKey($0) }
+        let grouped = groupByAccess && !editMode.isEditing
         return List {
             Section {
-                ForEach(ordered) { wallet in
-                    NavigationLink(value: wallet) {
-                        WalletRow(wallet: wallet, hasKey: store.hasAgentKey(wallet),
-                                  expiry: expiryStore.expiries[wallet.id],
-                                  data: walletData.data[wallet.id],
-                                  liquidationThresholdPct: alerts.config.liquidationThresholdPct)
-                    }
-                    .contextMenu {
-                        Button("Copy Address", systemImage: "doc.on.doc") {
-                            UIPasteboard.general.string = wallet.address
-                        }
-                    } preview: {
-                        WalletPreview(wallet: wallet, data: walletData.data[wallet.id])
-                    }
+                HStack {
+                    Text(ordered.count == 1 ? "1 wallet" : "\(ordered.count) wallets")
+                    Spacer()
+                    Text("Balance / 24h change")
                 }
-                .onDelete { indexSet in
-                    indexSet.map { ordered[$0] }.forEach(store.remove)
-                }
-                // Reordering only makes sense against the stored order.
-                .onMove(perform: settings.walletSort == .custom ? reorder : nil)
-            } footer: {
-                UpdatedLabel(date: walletData.updatedAt)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .listRowBackground(Theme.surface)
+            }
+            if grouped && !trading.isEmpty {
+                walletSection(trading, access: .trading, last: watch.isEmpty)
+            }
+            if grouped && !watch.isEmpty {
+                walletSection(watch, access: .watch, last: true)
+            }
+            if !grouped {
+                walletSection(ordered, access: nil, last: true)
             }
         }
+        .tidalScreen()
         .navigationDestination(for: Wallet.self) { wallet in
             WalletDetailView(wallet: wallet)
         }
@@ -136,7 +145,55 @@ struct WalletsListView: View {
         }
     }
 
+    private func walletSection(_ wallets: [Wallet], access: Access?, last: Bool) -> some View {
+        let balances = wallets.compactMap { walletData.data[$0.id]?.value }
+        let stale = wallets.contains { walletData.isStale($0) }
+        return Section {
+            ForEach(wallets) { wallet in
+                let data = walletData.data[wallet.id]
+                let isStale = walletData.isStale(wallet)
+                NavigationLink(value: wallet) {
+                    WalletRow(wallet: wallet, hasKey: store.hasAgentKey(wallet),
+                              expiry: expiryStore.expiries[wallet.id], data: data, isStale: isStale,
+                              liquidationThresholdPct: alerts.config.liquidationThresholdPct)
+                }
+                .contextMenu {
+                    Button("Copy Address", systemImage: "doc.on.doc") {
+                        UIPasteboard.general.string = wallet.address
+                    }
+                } preview: {
+                    WalletPreview(wallet: wallet, data: data, isStale: isStale)
+                }
+            }
+            .onDelete { offsets in offsets.map { wallets[$0] }.forEach(store.remove) }
+            .onMove(perform: access == nil && settings.walletSort == .custom ? reorder : nil)
+        } header: {
+            if let access {
+                HStack {
+                    Text(access.rawValue).font(.headline).foregroundStyle(.primary)
+                    Spacer()
+                    if balances.count == wallets.count {
+                        if stale { WalletSyncLabel(hasData: true) }
+                        Text(Format.usd(balances.reduce(0, +))).monospacedDigit().privacySensitive()
+                    }
+                }
+                .textCase(nil)
+            }
+        } footer: {
+            if last {
+                VStack(alignment: .leading, spacing: 6) {
+                    if access == .watch {
+                        Text("Watch-only wallets count toward your portfolio, not your trading balance.")
+                    }
+                    UpdatedLabel(date: walletData.updatedAt)
+                }
+            }
+        }
+        .listRowBackground(Theme.surface)
+    }
+
     private func reorder(_ source: IndexSet, _ destination: Int) {
+        groupByAccess = false
         store.move(fromOffsets: source, toOffset: destination)
     }
 
@@ -164,7 +221,8 @@ struct NetworkBadge: View {
     private var textColor: Color { network == .mainnet ? .gainText : .cautionText }
 
     var body: some View {
-        Text(network.displayName.uppercased())
+        Text(network.displayName)
+            .fixedSize()
             .font(.caption2.weight(.bold))
             .padding(.horizontal, 8)
             .padding(.vertical, 3)

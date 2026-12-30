@@ -51,6 +51,7 @@ struct WalletDetailView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .tidalScreen()
         .navigationTitle(currentWallet.name)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -141,9 +142,53 @@ struct WalletDetailView: View {
 
     private static let cardInsets = EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 12)
 
-    /// Positions first, then what else is open or held, then history and
-    /// analytics. The account-wide exit sits at the bottom, away from the
-    /// per-position controls.
+    private func walletValue(_ snapshot: WalletSnapshot?) -> some View {
+        let data = walletData.data[wallet.id]
+        return Section {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("Wallet value")
+                    Spacer()
+                    Text(canTrade ? "Trading" : "Watch only")
+                }
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                Text(snapshot.map { Format.usd($0.accountBalanceUSDC) } ?? "$00,000.00")
+                    .font(.system(.largeTitle, design: .rounded).bold())
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .privacySensitive()
+                if let change = data?.dayChange, snapshot != nil {
+                    HStack {
+                        DayChangeText(change: change, showsAmount: true)
+                        Text("· 24h").foregroundStyle(.secondary)
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .monospacedDigit()
+                    .privacySensitive()
+                    if !settings.privacyMode {
+                        TidalTrend(points: model.pnlChart(.day), color: .directionText(isPositive: change.isPositive), filled: true)
+                            .frame(height: 62)
+                    }
+                } else if snapshot == nil {
+                    ChartPlaceholder().frame(height: 62)
+                }
+            }
+            .padding(.vertical, 4)
+            .redacted(reason: snapshot == nil ? .placeholder : [])
+            if let snapshot {
+                DisclosureGroup("Account breakdown") {
+                    AccountSummaryCard(snapshot: snapshot)
+                }
+                .font(.subheadline)
+            }
+        } footer: {
+            UpdatedLabel(date: model.fetchedAt)
+        }
+        .listRowBackground(Theme.surface)
+    }
+
     @ViewBuilder
     private func content(_ snapshot: WalletSnapshot) -> some View {
         if isStale {
@@ -156,28 +201,25 @@ struct WalletDetailView: View {
                     await model.load(session: settings.session, store: walletData)
                 }
                 .listRowInsets(EdgeInsets())
-                .listRowBackground(Color.clear)
+                .listRowBackground(Theme.surface)
             }
         }
 
-        Section {
-            AccountSummaryCard(snapshot: snapshot)
-                .listRowInsets(Self.cardInsets)
-                .listRowBackground(Color.clear)
-        } footer: {
-            UpdatedLabel(date: model.fetchedAt)
-        }
+        walletValue(snapshot)
 
         if !snapshot.openPositions.isEmpty {
-            Section("Open Positions") {
+            Section("Positions") {
                 ForEach(snapshot.openPositions) { entry in
                     positionRow(entry, in: snapshot)
                 }
             }
+            .listRowBackground(Theme.surface)
         }
 
-        if !snapshot.openOrders.isEmpty {
-            Section("Open Orders") {
+        Section("Open orders") {
+            if snapshot.openOrders.isEmpty {
+                Text("No open orders").foregroundStyle(.secondary)
+            } else {
                 ForEach(snapshot.openOrders) { order in
                     OpenOrderRow(order: order)
                         .swipeActions(edge: .trailing) {
@@ -191,10 +233,11 @@ struct WalletDetailView: View {
                 }
             }
         }
+        .listRowBackground(Theme.surface)
 
         let spot = snapshot.spot.nonZeroBalances
         if !spot.isEmpty {
-            Section("Spot Balances") {
+            Section("Spot") {
                 ForEach(spot) { balance in
                     SpotBalanceRow(balance: balance, usdValue: snapshot.usdValue(of: balance))
                         .swipeActions(edge: .trailing) {
@@ -207,30 +250,34 @@ struct WalletDetailView: View {
                         }
                 }
             }
+            .listRowBackground(Theme.surface)
         }
 
         if !snapshot.openPositions.isEmpty {
             Section {
                 ShortLongRatioCard(exposure: snapshot.sideExposure)
             }
+            .listRowBackground(Theme.surface)
         }
 
         Section {
             PortfolioChartCard(title: "Account Value", period: $model.chartPeriod,
                                points: model.accountValueChart(model.chartPeriod), kind: .accountValue)
                 .listRowInsets(Self.cardInsets)
-                .listRowBackground(Color.clear)
+                .listRowBackground(Theme.surface)
             PortfolioChartCard(title: "PnL", period: $model.chartPeriod,
                                points: model.pnlChart(model.chartPeriod), kind: .pnl)
                 .listRowInsets(Self.cardInsets)
-                .listRowBackground(Color.clear)
+                .listRowBackground(Theme.surface)
         }
 
         FundingSummarySection(state: model.funding) {
             Task { await model.loadFunding(session: settings.session) }
         }
+        .listRowBackground(Theme.surface)
 
         ActivitySection(wallet: wallet)
+            .listRowBackground(Theme.surface)
 
         // Trading and price alerts both resolve coins against the core DEX's
         // asset ids, so builder-DEX positions are read-only here.
@@ -245,6 +292,7 @@ struct WalletDetailView: View {
                      ? "Markets out every Hyperliquid position and cancels every resting order. Positions on other DEXs are not included."
                      : "Markets out every open position and cancels every resting order.")
             }
+            .listRowBackground(Theme.surface)
         }
 
         Section {
@@ -271,6 +319,7 @@ struct WalletDetailView: View {
             }
             .font(.footnote)
         }
+        .listRowBackground(Theme.surface)
     }
 
     /// The position with its TP/SL underneath. Tapping anywhere on it opens the
@@ -317,27 +366,20 @@ struct WalletDetailView: View {
         }
     }
 
-    /// Mirrors `content(_:)` section for section — summary, positions, then
-    /// charts — so the loaded screen fills the placeholder in place instead
-    /// of shoving it down the page. The summary and chart placeholders are the
-    /// real components in their loading state, not copies of them.
     @ViewBuilder
     private var loadingSkeleton: some View {
-        Section {
-            AccountSummaryCard()
-                .listRowInsets(Self.cardInsets)
-                .listRowBackground(Color.clear)
-        }
+        walletValue(nil)
 
-        Section("Open Positions") {
+        Section("Positions") {
             ForEach(0..<2, id: \.self) { _ in skeletonRow }
         }
+        .listRowBackground(Theme.surface)
 
         Section {
             ForEach(["Account Value", "PnL"], id: \.self) { title in
                 PortfolioChartCard.Placeholder(title: title)
                     .listRowInsets(Self.cardInsets)
-                    .listRowBackground(Color.clear)
+                    .listRowBackground(Theme.surface)
             }
         }
     }
@@ -372,6 +414,6 @@ struct WalletDetailView: View {
         }
         .frame(maxWidth: .infinity)
         .padding()
-        .listRowBackground(Color.clear)
+        .listRowBackground(Theme.surface)
     }
 }

@@ -291,7 +291,8 @@ struct InfoService {
             )
             payments += page
             guard page.count >= Self.fundingPageSize, let last = page.last else { return payments }
-            startMs = Int(last.time.timeIntervalSince1970 * 1000) + 1
+            // Date can round-trip a whole millisecond just below its original value.
+            startMs = Int((last.time.timeIntervalSince1970 * 1000).rounded()) + 1
         }
     }
 

@@ -15,10 +15,11 @@ struct SettingsView: View {
                         }
                     }
                 } header: {
-                    Text("Network")
+                    Label("Network", systemImage: "network").foregroundStyle(Theme.mint).textCase(nil)
                 } footer: {
                     Text("Testnet uses api.hyperliquid-testnet.xyz. Always verify trading on testnet first.")
                 }
+                .listRowBackground(Theme.surface)
 
                 Section {
                     Picker("Appearance", selection: $settings.appearance) {
@@ -28,17 +29,19 @@ struct SettingsView: View {
                     }
                     NavigationLink("Dashboard layout") { DashboardLayoutView() }
                 } header: {
-                    Text("Appearance")
+                    Label("Appearance", systemImage: "paintbrush").foregroundStyle(Theme.mint).textCase(nil)
                 }
+                .listRowBackground(Theme.surface)
 
                 Section {
                     Toggle("Require Face ID / passcode", isOn: $settings.biometricLockEnabled)
                     Toggle("Hide balances", isOn: $settings.privacyMode)
                 } header: {
-                    Text("Security")
+                    Label("Security", systemImage: "lock.shield").foregroundStyle(Theme.mint).textCase(nil)
                 } footer: {
-                    Text("Locks the app on launch. Trades always require authentication regardless of this setting. Hidden balances can also be toggled by tapping the dashboard total, and revealed on the Wallets tab by holding the eye button. Widgets hide them too.")
+                    Text("Trades always require authentication. Hold the eye in Wallets to peek at hidden balances. Widgets follow this setting.")
                 }
+                .listRowBackground(Theme.surface)
 
                 Section {
                     Toggle("Liquidation alerts", isOn: liquidationBinding)
@@ -55,7 +58,7 @@ struct SettingsView: View {
                         LabeledContent("Price alerts", value: pendingPriceAlertsLabel)
                     }
                 } header: {
-                    Text("Alerts")
+                    Label("Alerts", systemImage: "bell").foregroundStyle(Theme.mint).textCase(nil)
                 } footer: {
                     if notificationsDenied {
                         Text("Notifications are turned off. Enable them for Hyperdash in the iOS Settings app.")
@@ -63,14 +66,16 @@ struct SettingsView: View {
                         Text("Checked while active and during iOS background refresh. Alerts can be late or missed. Not a substitute for a stop order.")
                     }
                 }
+                .listRowBackground(Theme.surface)
 
                 Section {
                     Toggle("Sync wallets via iCloud", isOn: $settings.iCloudSyncEnabled)
                 } header: {
-                    Text("iCloud")
+                    Label("iCloud", systemImage: "icloud").foregroundStyle(Theme.mint).textCase(nil)
                 } footer: {
                     Text("Syncs wallet names, addresses, and agent keys across your devices using iCloud Keychain. Applies to keys saved after enabling.")
                 }
+                .listRowBackground(Theme.surface)
 
                 Section("About") {
                     LabeledContent("Version", value: appVersion)
@@ -79,7 +84,9 @@ struct SettingsView: View {
                     Link("Create an API wallet",
                          destination: URL(string: "https://app.hyperliquid.xyz/API")!)
                 }
+                .listRowBackground(Theme.surface)
             }
+            .tidalScreen()
             .navigationTitle("Settings")
         }
     }

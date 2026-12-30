@@ -9,7 +9,7 @@ enum DashboardSection: String, CaseIterable, Identifiable {
 
     var label: String {
         switch self {
-        case .summary: "Total balance"
+        case .summary: "Portfolio and wallets"
         case .pnlLeaders: "PnL leaders"
         case .spotHoldings: "Spot holdings"
         case .positions: "Positions"

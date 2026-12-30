@@ -1,4 +1,3 @@
-import Charts
 import SwiftUI
 import WidgetKit
 
@@ -62,13 +61,13 @@ struct PortfolioWidgetView: View {
             default: small
             }
         }
-        .containerBackground(.background, for: .widget)
+        .containerBackground(Theme.tide, for: .widget)
     }
 
     private var small: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 4) {
-                Text("ALL WALLETS").foregroundStyle(.secondary)
+                Text("Portfolio").foregroundStyle(.secondary)
                 if isTestnet { Text("TESTNET").foregroundStyle(.cautionText) }
             }
             .font(.caption2.weight(.semibold))
@@ -83,9 +82,15 @@ struct PortfolioWidgetView: View {
                         .font(.caption.monospaced())
                         .foregroundStyle(figures.color)
                 }
-                Sparkline(points: figures.history, color: figures.color)
-                    .frame(height: 30)
-                    .padding(.top, 6)
+                Group {
+                    if figures.history.count >= 2 {
+                        TidalTrend(points: figures.history, color: Theme.mint, filled: true)
+                    } else {
+                        Color.clear
+                    }
+                }
+                .frame(height: 30)
+                .padding(.top, 6)
             } else {
                 Text(entry.content.message)
                     .font(.footnote)
@@ -119,30 +124,6 @@ struct PortfolioWidgetView: View {
     private var inline: Text {
         guard let figures else { return Text(entry.content.message) }
         return Text([figures.value, figures.percent].compactMap { $0 }.joined(separator: " "))
-    }
-}
-
-/// The combined day of account value, scaled to its own range so the shape
-/// of the day reads rather than its distance from zero.
-private struct Sparkline: View {
-    let points: [PortfolioPoint]
-    let color: Color
-
-    var body: some View {
-        if let low = points.map(\.value).min(), let high = points.map(\.value).max(), points.count >= 2 {
-            Chart(points, id: \.date) { point in
-                LineMark(x: .value("Time", point.date), y: .value("Value", point.value))
-                    .interpolationMethod(.monotone)
-                    .lineStyle(StrokeStyle(lineWidth: 1.5, lineCap: .round))
-                    .foregroundStyle(color)
-            }
-            .chartXAxis(.hidden)
-            .chartYAxis(.hidden)
-            .chartLegend(.hidden)
-            .chartYScale(domain: low...(high > low ? high : low + 1))
-        } else {
-            Color.clear
-        }
     }
 }
 

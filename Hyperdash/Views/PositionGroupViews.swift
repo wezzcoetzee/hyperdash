@@ -8,9 +8,7 @@ struct PositionGroupsSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Positions".uppercased())
-                    .font(.caption2.weight(.semibold)).tracking(0.5)
-                    .foregroundStyle(.secondary)
+                Text("Positions").font(.headline)
                 Spacer()
                 if groups.count > Self.previewCount {
                     NavigationLink("See all \(groups.count)") { AllPositionGroupsView() }
@@ -25,7 +23,7 @@ struct PositionGroupsSection: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemGroupedBackground),
+        .background(Theme.surface,
                     in: RoundedRectangle(cornerRadius: Theme.surfaceRadius))
     }
 }
@@ -83,12 +81,14 @@ struct AllPositionGroupsView: View {
             ForEach(groups) { group in
                 NavigationLink(value: group.key) { PositionGroupRow(group: group) }
             }
+            .listRowBackground(Theme.surface)
         }
         .overlay {
             if groups.isEmpty {
                 ContentUnavailableView("No open positions", systemImage: "chart.bar")
             }
         }
+        .tidalScreen()
         .navigationTitle("Positions")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -133,7 +133,7 @@ struct PositionGroupDetailView: View {
         List {
             if let group {
                 // Builder-DEX coins are named and served differently; no chart for them.
-                if isCore { CoinMarketSection(coin: key.coin) }
+                if isCore { CoinMarketSection(coin: key.coin).listRowBackground(Theme.surface) }
                 let issues = SyncIssues(wallets: group.holdings.map(\.wallet), data: walletData.data,
                                         failures: walletData.failures)
                 if let message = issues.message() {
@@ -146,16 +146,19 @@ struct PositionGroupDetailView: View {
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
                     }
+                    .listRowBackground(Theme.surface)
                 }
                 let title: String = issues.stale.isEmpty ? "Your positions" : "Your positions · last known"
                 Section(title) {
                     PositionGroupRow(group: group)
                 }
+                .listRowBackground(Theme.surface)
                 ForEach(group.holdings) { holding in
                     Section {
                         NavigationLink(value: holding.wallet) { holdingRow(holding) }
                         holdingActions(holding)
                     }
+                    .listRowBackground(Theme.surface)
                 }
             }
         }
@@ -164,6 +167,7 @@ struct PositionGroupDetailView: View {
                 ContentUnavailableView("Position closed", systemImage: "checkmark.circle")
             }
         }
+        .tidalScreen()
         .navigationTitle(key.coin)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

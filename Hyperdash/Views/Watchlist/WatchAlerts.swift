@@ -15,13 +15,13 @@ struct WatchAlerts: View {
         }
         if !coins.isEmpty || !shown.isEmpty {
             Section {
-                if shown.isEmpty { Text("No active alerts").foregroundStyle(.secondary) }
+                if shown.isEmpty { Text(detail ? "No alerts for this market." : "No active alerts").foregroundStyle(.secondary) }
                 ForEach(shown) { alert in
-                    PriceAlertRow(alert: alert)
+                    PriceAlertRow(alert: alert, showCoin: !detail)
                         .swipeActions {
                             Button("Delete", role: .destructive) { alerts.removePriceAlert(alert) }
                             if alert.triggeredAt != nil {
-                                Button("Reset") { alerts.resetPriceAlert(alert) }.tint(.blue)
+                                Button("Reset") { alerts.resetPriceAlert(alert) }.tint(Theme.mint)
                             }
                         }
                 }
@@ -29,11 +29,18 @@ struct WatchAlerts: View {
                 HStack {
                     Text(detail ? "Alerts" : "Active alerts").font(.headline).foregroundStyle(.primary)
                     Spacer()
+                    if !detail {
+                        NavigationLink("Manage") { PriceAlertsView() }
+                            .foregroundStyle(Theme.mint)
+                    }
                     if !coins.isEmpty {
-                        Button("New alert", systemImage: "plus") { adding = true }
+                        Button("Add alert", systemImage: "plus") { adding = true }
+                            .labelStyle(.titleAndIcon)
+                            .tint(Theme.mint)
                     }
                 }.textCase(nil)
             }
+            .listRowBackground(Theme.surface)
             .sheet(isPresented: $adding) {
                 AddPriceAlertView(coins: coins, indicators: store.indicators, interval: interval)
             }

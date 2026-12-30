@@ -21,8 +21,9 @@ struct DashboardView: View {
                 }
                 .padding()
             }
-            .background(Color(.systemGroupedBackground))
-            .navigationTitle("Dashboard")
+            .tidalScreen()
+            .navigationTitle("Hyperdash")
+            .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: Wallet.self) { wallet in
                 WalletDetailView(wallet: wallet)
             }
@@ -30,8 +31,20 @@ struct DashboardView: View {
                 PositionGroupDetailView(key: key)
             }
             .toolbar {
+                ToolbarItem(placement: .principal) {
+                    VStack(spacing: 1) {
+                        Label("Hyperdash", systemImage: "water.waves").labelStyle(.titleAndIcon).font(.headline)
+                        UpdatedLabel(date: walletData.updatedAt)
+                    }
+                }
                 ToolbarItem(placement: .topBarLeading) {
                     NetworkBadge(network: settings.network)
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(settings.privacyMode ? "Show balances" : "Hide balances",
+                           systemImage: settings.privacyMode ? "eye.slash" : "eye") {
+                        settings.privacyMode.toggle()
+                    }
                 }
             }
             .refreshable {
@@ -61,10 +74,6 @@ struct DashboardView: View {
 
     @ViewBuilder
     private var stats: some View {
-        Text("All configured Hyperliquid wallets.")
-            .font(.subheadline)
-            .foregroundStyle(.secondary)
-
         let warnings = expiryStore.expiringSoon
         if !warnings.isEmpty {
             keyWarnings(warnings)
@@ -87,9 +96,8 @@ struct DashboardView: View {
     private func section(_ section: DashboardSection) -> some View {
         switch section {
         case .summary:
-            DashboardSummaryCard(totals: model.totals)
+            DashboardOverview(totals: model.totals, history: model.dayHistory, groups: model.positionGroups)
                 .redacted(reason: loading ? .placeholder : [])
-            UpdatedLabel(date: walletData.updatedAt)
         case .pnlLeaders:
             pnlLeaders
         case .spotHoldings:
@@ -115,9 +123,7 @@ struct DashboardView: View {
     private var pnlLeaders: some View {
         if model.topWinner != nil || model.topLoser != nil {
             VStack(alignment: .leading, spacing: 12) {
-                Text("PnL Leaders".uppercased())
-                    .font(.caption2.weight(.semibold)).tracking(0.5)
-                    .foregroundStyle(.secondary)
+                Text("PnL Leaders").font(.headline)
                 if let winner = model.topWinner {
                     pnlLeader(WalletPnLRow(title: "Top winner", entry: winner), id: winner.id)
                 }
@@ -135,7 +141,7 @@ struct DashboardView: View {
             }
             .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(.secondarySystemGroupedBackground),
+            .background(Theme.surface,
                         in: RoundedRectangle(cornerRadius: Theme.surfaceRadius))
             .redacted(reason: loading ? .placeholder : [])
         }
@@ -146,13 +152,11 @@ struct DashboardView: View {
         let exposure = model.totals.exposure
         if exposure.total > 0 {
             VStack(alignment: .leading, spacing: 12) {
-                Text("Open Interest".uppercased())
-                    .font(.caption2.weight(.semibold)).tracking(0.5)
-                    .foregroundStyle(.secondary)
+                Text("Open Interest").font(.headline)
                 ShortLongRatioCard(exposure: exposure)
             }
             .padding(12)
-            .background(Color(.secondarySystemGroupedBackground),
+            .background(Theme.surface,
                         in: RoundedRectangle(cornerRadius: Theme.surfaceRadius))
             .redacted(reason: loading ? .placeholder : [])
         }

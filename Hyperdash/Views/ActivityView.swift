@@ -33,6 +33,7 @@ struct ActivitySection: View {
                 row(net: month.days.isEmpty ? nil : month.net)
             }
         }
+        .listRowBackground(Theme.surface)
         .task(id: settings.network) { await refresh(force: true) }
     }
 
@@ -81,6 +82,7 @@ struct ActivityView: View {
                             .font(.footnote)
                     }
                 }
+                .listRowBackground(Theme.surface)
             case .loading:
                 content(ActivityMonth(fills: [], containing: model.month, calendar: model.calendar), isLoading: true)
                     .redacted(reason: .placeholder)
@@ -90,6 +92,7 @@ struct ActivityView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .tidalScreen()
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -152,11 +155,13 @@ struct ActivityView: View {
             .listRowBackground(Color.clear)
             .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 4, trailing: 4))
         }
+        .listRowBackground(Theme.surface)
 
         Section {
             CalendarGrid(month: month, selectedDay: $model.selectedDay, hideTint: hidden || isLoading)
                 .listRowInsets(EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12))
         }
+        .listRowBackground(Theme.surface)
 
         if let day = model.selectedDay, !isLoading {
             daySection(day, in: month)

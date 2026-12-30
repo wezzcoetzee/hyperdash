@@ -47,6 +47,7 @@ final class DashboardViewModel: ObservableObject {
 
     @Published private(set) var totals = Totals()
     @Published private(set) var portfolios: [PortfolioResponse] = []
+    @Published private(set) var dayHistory: [PortfolioPoint] = []
     @Published private(set) var accountValueChart: [PortfolioPoint] = []
     @Published private(set) var pnlChart: [PortfolioPoint] = []
     @Published private(set) var topWinner: WalletPnL?
@@ -78,6 +79,7 @@ final class DashboardViewModel: ObservableObject {
         if versions != lastPortfolioVersions {
             lastPortfolioVersions = versions
             portfolios = results.map(\.portfolio)
+            dayHistory = Self.combinedDayHistory(portfolios)
             recomputeCharts()
         }
 
@@ -92,6 +94,14 @@ final class DashboardViewModel: ObservableObject {
         rankPnL(results)
         spotHoldings = Self.mergeSpot(results)
         positionGroups = PositionGroup.groups(wallets: wallets, data: data)
+    }
+
+    /// Do not draw a jump from zero when wallets start reporting at different times.
+    static func combinedDayHistory(_ portfolios: [PortfolioResponse]) -> [PortfolioPoint] {
+        let series = portfolios.map { $0.accountValueSeries(.day) }
+        guard series.allSatisfy({ $0.count >= 2 }),
+              let start = series.compactMap({ $0.map(\.date).min() }).max() else { return [] }
+        return PortfolioAggregator.sum(series).filter { $0.date >= start }
     }
 
     private func recomputeCharts() {

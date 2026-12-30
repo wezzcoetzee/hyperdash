@@ -33,10 +33,12 @@ struct AddWalletView: View {
                             .foregroundStyle(.cautionText)
                     }
                 }
+                .listRowBackground(Theme.surface)
 
                 Section("Icon") {
                     WalletIconPicker(selection: $icon)
                 }
+                .listRowBackground(Theme.surface)
 
                 Section {
                     Toggle("Enable trading", isOn: $showAgentKey.animation())
@@ -51,13 +53,16 @@ struct AddWalletView: View {
                 } footer: {
                     Text("Generate an API wallet at app.hyperliquid.xyz/API and paste its private key. It can trade but cannot withdraw. Stored in the Keychain\(settings.iCloudSyncEnabled ? " and synced via iCloud" : " on this device only").")
                 }
+                .listRowBackground(Theme.surface)
 
                 if let errorMessage {
                     Section {
                         Text(errorMessage).foregroundStyle(.lossText)
                     }
+                    .listRowBackground(Theme.surface)
                 }
             }
+            .tidalScreen()
             .navigationTitle("Add Wallet")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -107,7 +112,7 @@ struct WalletIconPicker: View {
                         Image(systemName: icon.rawValue)
                             .font(.title2)
                             .frame(width: 44, height: 36)
-                            .background(selection == icon ? Color.accentColor.opacity(0.16) : Color.clear)
+                            .background(selection == icon ? Theme.mint.opacity(0.16) : Color.clear)
                             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                         Text(icon.label)
                             .font(.caption2)
@@ -117,7 +122,7 @@ struct WalletIconPicker: View {
                     .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(selection == icon ? Color.accentColor : Color.primary)
+                .foregroundStyle(selection == icon ? Theme.mint : Color.primary)
                 .accessibilityLabel(icon.label)
                 .accessibilityAddTraits(selection == icon ? .isSelected : [])
             }

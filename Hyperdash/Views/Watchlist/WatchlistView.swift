@@ -20,15 +20,17 @@ struct WatchlistView: View {
                         Text("Follow Hyperliquid markets without opening a position.")
                     } actions: {
                         Button("Add assets") { adding = true }.buttonStyle(.borderedProminent)
+                            .tint(Theme.mint).foregroundStyle(Theme.ocean)
                     }
-                    .listRowBackground(Color.clear)
+                    .listRowBackground(Theme.surface)
                 } else {
+                    let counts = Dictionary(grouping: active, by: \.coin).mapValues(\.count)
                     Section {
                         ForEach(store.coins, id: \.self) { coin in
                             NavigationLink {
                                 WatchDetailView(coin: coin, store: store)
                             } label: {
-                                WatchRow(coin: coin, hasAlert: active.contains { $0.coin == coin })
+                                WatchRow(coin: coin, alertCount: counts[coin, default: 0])
                             }
                             .swipeActions {
                                 Button("Remove", role: .destructive) { store.toggle(coin) }
@@ -37,20 +39,20 @@ struct WatchlistView: View {
                         .onMove { store.coins.move(fromOffsets: $0, toOffset: $1) }
                     } header: {
                         HStack {
-                            Text("Asset")
-                            Spacer()
-                            Text("Last 24 hours")
+                            Text("Perpetuals")
                             Spacer()
                             Text("Price / 24h")
                         }.textCase(nil)
                     }
+                    .listRowBackground(Theme.surface)
                 }
                 WatchAlerts(coins: store.coins, store: store)
             }
+            .tidalScreen()
             .navigationTitle("Watchlist")
             .toolbar {
-                Button("Add", systemImage: "plus") { adding = true }
-                    .labelStyle(.titleAndIcon)
+                if !store.coins.isEmpty { EditButton() }
+                Button("Add assets", systemImage: "plus") { adding = true }
             }
             .sheet(isPresented: $adding) { MarketPicker(store: store) }
         }
@@ -91,14 +93,16 @@ private struct MarketPicker: View {
         NavigationStack {
             List {
                 switch markets {
-                case .loading: Text("Loading markets…")
-                case .failed: ChartRetryRow(message: "Couldn’t load markets.") { retry += 1 }
+                case .loading: Text("Loading markets…").listRowBackground(Theme.surface)
+                case .failed:
+                    ChartRetryRow(message: "Couldn’t load markets.") { retry += 1 }
+                        .listRowBackground(Theme.surface)
                 case .loaded(let coins):
                     let matches = coins.filter {
                         query.isEmpty || $0.localizedCaseInsensitiveContains(query) ||
                         marketNames[$0]?.localizedCaseInsensitiveContains(query) == true
                     }
-                    if matches.isEmpty { ContentUnavailableView.search(text: query) }
+                    if matches.isEmpty { ContentUnavailableView.search(text: query).listRowBackground(Theme.surface) }
                     Section("Hyperliquid perpetuals") {
                         ForEach(matches, id: \.self) { coin in
                             Button { store.toggle(coin) } label: {
@@ -108,13 +112,16 @@ private struct MarketPicker: View {
                                     if let name = marketNames[coin] { Text(name).foregroundStyle(.secondary) }
                                     Spacer()
                                     Image(systemName: store.coins.contains(coin) ? "star.fill" : "star")
+                                        .foregroundStyle(Theme.mint)
                                 }
                             }
                             .accessibilityValue(store.coins.contains(coin) ? "Watching" : "Not watching")
                         }
                     }
+                    .listRowBackground(Theme.surface)
                 }
             }
+            .tidalScreen()
             .searchable(text: $query, prompt: "Search by name or symbol")
             .navigationTitle("Add assets")
             .navigationBarTitleDisplayMode(.inline)
@@ -130,7 +137,7 @@ private struct MarketPicker: View {
 
 private struct WatchRow: View {
     let coin: String
-    let hasAlert: Bool
+    let alertCount: Int
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var data: WalletDataStore
     @Environment(\.scenePhase) private var phase
@@ -138,18 +145,16 @@ private struct WatchRow: View {
 
     var body: some View {
         HStack {
-            MarketIcon(coin: coin)
-            VStack(alignment: .leading) {
-                HStack(spacing: 3) {
-                    Text(coin).font(.headline)
-                    if hasAlert { Image(systemName: "bell.fill").font(.caption2).foregroundStyle(.tint) }
-                }
-                Text(marketNames[coin] ?? "Perp").font(.caption).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(coin).font(.headline)
+                Text(alertCount == 0 ? "Perp" : alertCount == 1 ? "1 alert" : "\(alertCount) alerts")
+                    .font(.caption).foregroundStyle(alertCount == 0 ? Color.secondary : Theme.mint)
             }
+            .frame(minWidth: 60, alignment: .leading)
             Spacer(minLength: 4)
             if let bars = chart.candles.value, !bars.isEmpty {
                 CoinChart(candles: bars, style: .line, chrome: .backdrop)
-                    .frame(maxWidth: 105).frame(height: 42)
+                    .frame(maxWidth: 100).frame(height: 32)
             } else if case .failed = chart.candles {
                 Text("Unavailable").font(.caption2).foregroundStyle(.secondary)
             }
@@ -162,9 +167,9 @@ private struct WatchRow: View {
                             .font(.caption).foregroundStyle(Color.directionText(isPositive: price >= open))
                     }
                 } else { Text("—") }
-            }.monospacedDigit()
+            }.monospacedDigit().frame(minWidth: 84, alignment: .trailing)
         }
-        .lineLimit(1).minimumScaleFactor(0.7).frame(minHeight: 58)
+        .lineLimit(1).minimumScaleFactor(0.7).frame(minHeight: 46)
         .task(id: phase) {
             let request = CoinChartModel.Request(coin: coin, range: .day, network: settings.network)
             while phase == .active && !Task.isCancelled {

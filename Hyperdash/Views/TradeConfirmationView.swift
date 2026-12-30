@@ -48,6 +48,7 @@ struct TradeConfirmationView: View {
                     confirmation
                 }
             }
+            .tidalScreen()
             .navigationTitle(model.context.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -76,6 +77,7 @@ struct TradeConfirmationView: View {
                 }
                 LabeledContent("Network") { NetworkBadge(network: network) }
             }
+            .listRowBackground(Theme.surface)
             if case .closePosition(_, let fraction) = model.context {
                 closeAmount(fraction)
             }
@@ -88,6 +90,7 @@ struct TradeConfirmationView: View {
                         }
                     }
                 }
+                .listRowBackground(Theme.surface)
                 // The rows describe the previous amount until the revision lands.
                 .opacity(model.isRevising ? 0.4 : 1)
                 if let warning = plan.warning {
@@ -96,6 +99,7 @@ struct TradeConfirmationView: View {
                             .font(.footnote)
                             .foregroundStyle(.cautionText)
                     }
+                    .listRowBackground(Theme.surface)
                 }
                 if walletIsStale {
                     Section {
@@ -104,6 +108,7 @@ struct TradeConfirmationView: View {
                             .font(.footnote)
                             .foregroundStyle(.cautionText)
                     }
+                    .listRowBackground(Theme.surface)
                 }
                 Section {
                     Button(role: model.context.isDestructive ? .destructive : nil) {
@@ -118,6 +123,7 @@ struct TradeConfirmationView: View {
                           systemImage: "faceid")
                         .font(.caption)
                 }
+                .listRowBackground(Theme.surface)
             }
         }
     }
@@ -137,6 +143,7 @@ struct TradeConfirmationView: View {
             .pickerStyle(.segmented)
             .sensoryFeedback(.selection, trigger: fraction)
         }
+        .listRowBackground(Theme.surface)
     }
 
     private func loading(_ text: String) -> some View {
@@ -240,6 +247,7 @@ private struct CloseReceiptView: View {
                 .frame(maxWidth: .infinity)
                 .listRowBackground(Color.clear)
             }
+            .listRowBackground(Theme.surface)
             Section {
                 row("Requested", "\(fill.order.format(fill.order.size)) \(unit)")
                 row("Filled", fill.filled.map { "\(fill.order.format($0)) \(unit)" } ?? "Not reported")
@@ -248,12 +256,14 @@ private struct CloseReceiptView: View {
                 }
                 row("Remaining position", remaining)
             }
+            .listRowBackground(Theme.surface)
             if let note {
                 Section {
                     Label(note, systemImage: "exclamationmark.triangle.fill")
                         .font(.footnote)
                         .foregroundStyle(.cautionText)
                 }
+                .listRowBackground(Theme.surface)
             }
             Section {
                 Button(action: done) {
@@ -262,6 +272,7 @@ private struct CloseReceiptView: View {
                 .buttonStyle(.borderedProminent)
                 .listRowBackground(Color.clear)
             }
+            .listRowBackground(Theme.surface)
         }
     }
 

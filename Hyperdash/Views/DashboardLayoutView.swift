@@ -13,14 +13,17 @@ struct DashboardLayoutView: View {
             } footer: {
                 Text("Drag to reorder. Switch a section off to hide it. Agent key warnings always show first.")
             }
+            .listRowBackground(Theme.surface)
 
             Section {
                 Button("Reset to default") { settings.dashboardLayout = .standard }
                     .disabled(settings.dashboardLayout == .standard)
             }
+            .listRowBackground(Theme.surface)
         }
         // Always in edit mode so the drag handles are visible without an Edit tap.
         .environment(\.editMode, .constant(.active))
+        .tidalScreen()
         .navigationTitle("Dashboard Layout")
         .navigationBarTitleDisplayMode(.inline)
     }

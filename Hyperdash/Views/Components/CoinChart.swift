@@ -143,7 +143,7 @@ struct CoinChart: View {
                 let y = frame.yDomain.clamping(scrubbed.close)
                 PointMark(x: .value("Time", scrubbed.openTime), y: .value("Close", y))
                     .symbolSize(169)
-                    .foregroundStyle(Color(.secondarySystemGroupedBackground))
+                    .foregroundStyle(Theme.surface)
                 PointMark(x: .value("Time", scrubbed.openTime), y: .value("Close", y))
                     .symbolSize(81)
                     .foregroundStyle(color)

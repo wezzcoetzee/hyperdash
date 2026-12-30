@@ -32,10 +32,10 @@ final class DashboardViewModelTests: XCTestCase {
     private let goodAddress = "0x00000000000000000000000000000000000000a1"
     private let failAddress = "0x00000000000000000000000000000000000000b2"
 
-    private func session(failing: String?) -> HyperliquidSession {
+    private func session(failing: String?, perps: String = Fixtures.flatPerps) -> HyperliquidSession {
         HyperliquidSession(network: .testnet, transport: PerAddressTransport(
             infoFixtures: [
-                "clearinghouseState": Fixtures.flatPerps,
+                "clearinghouseState": perps,
                 "spotClearinghouseState": Fixtures.spotWithPURR,
                 "frontendOpenOrders": "[]",
                 "allMids": #"{"ETH": "2000.0", "@1": "0.5"}"#,
@@ -49,9 +49,9 @@ final class DashboardViewModelTests: XCTestCase {
     /// Loads `wallets` into a fresh shared cache and derives the dashboard from it,
     /// the same way `DashboardView` does.
     private func load(_ wallets: [Wallet], failing: String? = nil,
-                      into existing: WalletDataStore? = nil) async -> (WalletDataStore, DashboardViewModel) {
+                      into existing: WalletDataStore? = nil, perps: String = Fixtures.flatPerps) async -> (WalletDataStore, DashboardViewModel) {
         let store = existing ?? WalletDataStore()
-        await store.load(wallets: wallets, session: session(failing: failing))
+        await store.load(wallets: wallets, session: session(failing: failing, perps: perps))
         let model = DashboardViewModel()
         model.update(wallets: wallets, data: store.data)
         return (store, model)
@@ -115,13 +115,13 @@ final class DashboardViewModelTests: XCTestCase {
         XCTAssertEqual(message, "Good didn't refresh. Showing last known figures (updated 6m ago).")
     }
 
-    func testSurfacesTopWinnerFromPositivePnL() async {
-        let (_, model) = await load([Wallet(name: "Good", address: goodAddress)])
+    func testSurfacesTopWinnerFromPositivePnL() async throws {
+        let (_, model) = await load([Wallet(name: "Good", address: goodAddress)], perps: Fixtures.xyzPerps)
 
-        let winner = try? XCTUnwrap(model.topWinner)
-        XCTAssertEqual(winner?.name, "Good")
-        XCTAssertGreaterThan(winner?.pnl ?? 0, 0)
-        XCTAssertGreaterThan(winner?.pnlPercent ?? 0, 0)
+        let winner = try XCTUnwrap(model.topWinner)
+        XCTAssertEqual(winner.name, "Good")
+        XCTAssertEqual(winner.pnl, 100)
+        XCTAssertGreaterThan(winner.pnlPercent, 0)
         // A single wallet can't be both winner and loser.
         XCTAssertNil(model.topLoser)
     }
@@ -205,5 +205,18 @@ final class DashboardViewModelTests: XCTestCase {
         // The fixture's day pnlHistory runs 0 -> 10.
         let change = try XCTUnwrap(store.data[wallet.id]?.dayChange)
         XCTAssertEqual(change.amount, 10)
+    }
+
+    func testDayOverviewStartsOnlyWhenEveryWalletHasHistory() {
+        func portfolio(_ start: Int, _ values: [Double]) -> PortfolioResponse {
+            let points = values.enumerated().map { index, value in
+                PortfolioPoint(date: Date(timeIntervalSince1970: Double(start + index)), value: value)
+            }
+            return PortfolioResponse(windows: ["day": PortfolioWindow(accountValueHistory: points, pnlHistory: [])])
+        }
+        let first = portfolio(0, [100, 110, 120])
+        let second = portfolio(1, [200, 180])
+        XCTAssertEqual(DashboardViewModel.combinedDayHistory([first, second]).map(\.value), [310, 300])
+        XCTAssertTrue(DashboardViewModel.combinedDayHistory([first, portfolio(0, [])]).isEmpty)
     }
 }
