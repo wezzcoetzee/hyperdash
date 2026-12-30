@@ -6,7 +6,7 @@ product
 
 ## Users
 
-A single power user (the developer) trading on Hyperliquid from their own iPhone. Crypto-native and fluent in perps and spot mechanics: no explanation of leverage, margin, or order types is needed. Uses the app to check positions and balances and to place and confirm trades against their own wallets, without opening a browser or an exchange UI. Keys are held locally and every session is biometric-locked, so the physical context is a phone in hand, one person, real money.
+A single power user (the developer) trading on Hyperliquid from their own iPhone. Crypto-native and fluent in perps and spot mechanics: no explanation of leverage, margin, or order types is needed. Uses the app to check positions and balances and to place and confirm trades against their own wallets, without opening a browser or an exchange UI. Agent keys are kept in the Keychain (optionally synced through iCloud), every trade asks for Face ID or the passcode, and an app lock can be turned on, so the physical context is a phone in hand, one person, real money.
 
 ## Product Purpose
 
