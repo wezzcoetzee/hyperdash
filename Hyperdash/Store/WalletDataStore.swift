@@ -1,5 +1,11 @@
 import Foundation
 import Combine
+import Observation
+
+// Only quote readers should redraw on a tick when no held position changed.
+@Observable private final class MarketQuotes {
+    var mids: [String: Double] = [:]
+}
 
 struct WalletData {
     let snapshot: WalletSnapshot
@@ -57,7 +63,8 @@ final class WalletDataStore: ObservableObject {
     @Published private(set) var failures: [UUID: String] = [:]
     /// Latest core-DEX mids received from the live WebSocket feed or batch poll,
     /// kept once here rather than duplicated across every cached wallet.
-    private(set) var liveCoreMids: [String: Double] = [:]
+    private let quotes = MarketQuotes()
+    var liveCoreMids: [String: Double] { quotes.mids }
 
     /// Which network `data` belongs to; switching clears the cache so testnet
     /// figures never show under mainnet, and drops responses still in flight.
@@ -87,7 +94,7 @@ final class WalletDataStore: ObservableObject {
         // Fetch core-DEX mids once for the entire batch rather than once per wallet.
         let sharedCoreMids = try? await session.info.allMids()
         if let sharedCoreMids, session.network == network {
-            liveCoreMids.merge(sharedCoreMids) { _, new in new }
+            quotes.mids.merge(sharedCoreMids) { _, new in new }
         }
         let outcomes = await withTaskGroup(of: (UUID, Result<WalletData, Error>).self) { group in
             for wallet in wallets {
@@ -150,7 +157,7 @@ final class WalletDataStore: ObservableObject {
     /// wallets with no changed held coins are left untouched.
     func apply(coreMids: [String: Double], network: HyperliquidNetwork) {
         guard network == self.network else { return }
-        liveCoreMids.merge(coreMids) { _, new in new }
+        quotes.mids.merge(coreMids) { _, new in new }
         guard !data.isEmpty else { return }
 
         var next = data
@@ -174,7 +181,7 @@ final class WalletDataStore: ObservableObject {
         self.network = network
         data = [:]
         failures = [:]
-        liveCoreMids = [:]
+        quotes.mids = [:]
         state = .idle
     }
 

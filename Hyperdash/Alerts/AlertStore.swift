@@ -34,6 +34,7 @@ final class AlertStore: ObservableObject {
     /// Clears the triggered/armed state so a fired one-shot alert becomes active again.
     func resetPriceAlert(_ alert: PriceAlert) {
         guard let idx = config.priceAlerts.firstIndex(where: { $0.id == alert.id }) else { return }
+        config.priceAlerts[idx].averageRule?.checkedThrough = Date()
         config.priceAlerts[idx].triggeredAt = nil
         config.priceAlerts[idx].isArmed = false
         config.priceAlerts[idx].isEnabled = true

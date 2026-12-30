@@ -60,7 +60,7 @@ struct SettingsView: View {
                     if notificationsDenied {
                         Text("Notifications are turned off. Enable them for Hyperdash in the iOS Settings app.")
                     } else {
-                        Text("Delivered via background refresh, so timing depends on iOS and may be delayed. Not a substitute for a stop order.")
+                        Text("Checked while active and during iOS background refresh. Alerts can be late or missed. Not a substitute for a stop order.")
                     }
                 }
 

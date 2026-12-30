@@ -83,12 +83,12 @@ enum CandleRange: String, CaseIterable, Identifiable {
         }
     }
 
-    var interval: String {
+    var interval: BarInterval {
         switch self {
-        case .day: return "15m"
-        case .week: return "1h"
-        case .month: return "4h"
-        case .quarter, .year: return "1d"
+        case .day: return .quarterHour
+        case .week: return .hour
+        case .month: return .fourHours
+        case .quarter, .year: return .day
         }
     }
 
@@ -102,22 +102,7 @@ enum CandleRange: String, CaseIterable, Identifiable {
         }
     }
 
-    /// Epoch milliseconds at the start of the window ending at `end`.
-    func startTime(endingAt end: Date) -> Int {
-        Int((end.timeIntervalSince1970 - days * 86_400) * 1000)
-    }
-
-    func request(coin: String, now: Date) -> [String: Any] {
-        [
-            "type": "candleSnapshot",
-            "req": [
-                "coin": coin,
-                "interval": interval,
-                "startTime": startTime(endingAt: now),
-                "endTime": Int(now.timeIntervalSince1970 * 1000),
-            ] as [String: Any],
-        ]
-    }
+    var duration: TimeInterval { days * 86_400 }
 }
 
 enum ChartStyle: String, CaseIterable, Identifiable {

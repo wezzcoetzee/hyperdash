@@ -26,6 +26,9 @@ struct MainTabView: View {
         TabView {
             DashboardView()
                 .tabItem { Label("Dashboard", systemImage: "chart.bar") }
+            WatchlistView(network: settings.network)
+                .id(settings.network)
+                .tabItem { Label("Watchlist", systemImage: "star") }
             WalletsListView()
                 .tabItem { Label("Wallets", systemImage: "wallet.bifold") }
             SettingsView()

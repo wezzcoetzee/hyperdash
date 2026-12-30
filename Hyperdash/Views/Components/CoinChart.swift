@@ -8,6 +8,13 @@ import Charts
 struct CoinChart: View {
     enum Chrome { case full, backdrop }
 
+    struct Overlay: Identifiable {
+        let id: String
+        let color: Color
+        let values: [Date: Double]
+    }
+
+    let overlays: [Overlay]
     let candles: [Candle]
     let style: ChartStyle
     var yDomain: ClosedRange<Double>?
@@ -15,7 +22,8 @@ struct CoinChart: View {
     @Binding var scrubbed: Candle?
 
     init(candles: [Candle], style: ChartStyle, yDomain: ClosedRange<Double>? = nil,
-         chrome: Chrome = .full, scrubbed: Binding<Candle?> = .constant(nil)) {
+         chrome: Chrome = .full, overlays: [Overlay] = [], scrubbed: Binding<Candle?> = .constant(nil)) {
+        self.overlays = overlays
         self.candles = candles
         self.style = style
         self.yDomain = yDomain
@@ -29,12 +37,22 @@ struct CoinChart: View {
     }
 
     var body: some View {
-        let frame = Frame(candles: candles, style: style, fixedDomain: yDomain)
+        let frame = Frame(candles: candles, style: style, fixedDomain: yDomain, averages: overlays.flatMap { $0.values.values })
         let chart = Chart {
             if style == .candles {
                 ForEach(candles) { candleMarks($0, in: frame) }
             } else {
                 lineMarks(in: frame)
+            }
+            ForEach(overlays) { overlay in
+                ForEach(candles) { candle in
+                    if let value = overlay.values[candle.openTime] {
+                        LineMark(x: .value("Time", style == .candles ? candle.midTime : candle.openTime),
+                                 y: .value("Average", value), series: .value("Series", overlay.id))
+                            .foregroundStyle(overlay.color)
+                            .lineStyle(StrokeStyle(lineWidth: 1.5))
+                    }
+                }
             }
             if chrome == .full { annotations(in: frame) }
         }
@@ -72,7 +90,6 @@ struct CoinChart: View {
         }
     }
 
-    // MARK: - Marks
 
     @ChartContentBuilder
     private func candleMarks(_ candle: Candle, in frame: Frame) -> some ChartContent {
@@ -134,7 +151,6 @@ struct CoinChart: View {
         }
     }
 
-    // MARK: - Scrubbing
 
     private func scrubOverlay(_ proxy: ChartProxy) -> some View {
         GeometryReader { geo in
@@ -162,7 +178,6 @@ struct CoinChart: View {
     }
 }
 
-// MARK: - Plot geometry
 
 private extension CoinChart {
     struct Frame {
@@ -176,7 +191,7 @@ private extension CoinChart {
         let high: Extreme?
         let low: Extreme?
 
-        init(candles: [Candle], style: ChartStyle, fixedDomain: ClosedRange<Double>?) {
+        init(candles: [Candle], style: ChartStyle, fixedDomain: ClosedRange<Double>?, averages: [Double]) {
             let highs = candles.map { Extreme(date: style == .candles ? $0.midTime : $0.openTime,
                                               value: style == .candles ? $0.high : $0.close) }
             let lows = candles.map { Extreme(date: style == .candles ? $0.midTime : $0.openTime,
@@ -193,7 +208,9 @@ private extension CoinChart {
 
             if let fixedDomain, fixedDomain.lowerBound < fixedDomain.upperBound {
                 yDomain = fixedDomain
-            } else if let lo = low?.value, let hi = high?.value {
+            } else if let bottom = low?.value, let top = high?.value {
+                let lo = min(bottom, averages.min() ?? bottom)
+                let hi = max(top, averages.max() ?? top)
                 let pad = hi > lo ? (hi - lo) * 0.12 : max(abs(hi) * 0.01, 1e-9)
                 yDomain = (lo - pad)...(hi + pad)
             } else {

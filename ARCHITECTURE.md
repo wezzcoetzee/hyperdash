@@ -29,13 +29,14 @@ flowchart LR
     Views -->|"submit reviewed trade"| Desk
     Data -->|"poll every 30s"| Info
     Socket -->|"core mids"| Data
+    Socket -->|"fixed price targets"| Alerts
     Desk -->|"price and metadata"| Info
     Desk -->|"request key"| Vault
     Vault -->|"read after Face ID"| Keys
     Desk -->|"signed action"| Exchange
-    Alerts -->|"marks and positions"| Info
+    Alerts -->|"mids, candles and positions"| Info
     Alerts -->|"alert config"| Defaults
-    Views -->|"wallet list and settings"| Defaults
+    Views -->|"wallet list, watchlist and settings"| Defaults
     Views -->|"addresses, network, privacy flag"| Group
     Widget -->|"read feed"| Group
     Widget -->|"public data"| Info
@@ -52,7 +53,8 @@ flowchart LR
 | `TradeDesk` | Turns a trade intent into a plan, then signs and submits it | [TradeDesk.swift](Hyperdash/Trading/TradeDesk.swift) |
 | Vault and Keychain | Hold agent keys and release one for a trade | [Hyperdash/Security](Hyperdash/Security) |
 | Signing | msgpack, EIP-712, secp256k1 and order wire formats | [Hyperdash/Signing](Hyperdash/Signing) |
-| Alert runner | Checks price and liquidation alerts, posts local notifications | [Hyperdash/Alerts](Hyperdash/Alerts) |
+| Watchlist | Stores starred core perps and visible SMA/EMA overlays locally per network, independent of wallets | [WatchlistStore](Hyperdash/Store/WatchlistStore.swift) |
+| Alert runner | Checks price, moving average and liquidation alerts, posts local notifications | [Hyperdash/Alerts](Hyperdash/Alerts) |
 | Widget extension | Home and lock screen totals, fetched on its own | [HyperdashWidgets](HyperdashWidgets) |
 
 ## Main flow: placing a trade
@@ -106,7 +108,7 @@ Reading is separate. While the app is active and unlocked, `/info` is polled eve
 
 - **The widget target compiles a hand-picked list of app files** ([project.yml](project.yml)). A new dependency in one of them has to be added to the list or the widget stops building. Nothing that touches signing or the Keychain goes in it, and only public data goes in the App Group.
 - **A widget total is all wallets or nothing.** One failed wallet fails the entry, because a partial total reads as a loss.
-- **Alerts are best-effort.** iOS decides when the background task runs, so a liquidation warning can be late or missing. Price alerts carry their network and fired-liquidation keys are stored per network; only the selected network's alerts are checked.
+- **Alerts are best-effort.** Active, unlocked sessions check fixed prices on live mids and poll every 30 seconds. Moving-average rules keep their own interval and replay available closed candles since the last check. A cross compares consecutive closes to their respective averages; a touch checks the full candle range against the prior average. Removing a favorite or hiding its line leaves rules intact. iOS decides when the background task runs, so a liquidation warning can be late or missing. Price alerts carry their network and fired-liquidation keys are stored per network; only the selected network's alerts are checked.
 
 ## Key decisions
 
