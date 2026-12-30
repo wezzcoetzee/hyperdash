@@ -169,6 +169,7 @@ struct PositionProtectionView: View {
                 } label: {
                     VStack(alignment: .trailing, spacing: 1) {
                         Text(Format.price(price)).monospacedDigit().foregroundStyle(.primary)
+                            .privacySensitive()
                         if let outcome = outcome(at: price) {
                             Text(outcome.text)
                                 .font(.caption2.monospacedDigit())

@@ -36,6 +36,7 @@ struct FundingSummarySection: View {
             Text(Format.signedUSD(value))
                 .monospaced()
                 .foregroundStyle(Color.directionText(isPositive: value >= 0))
+                .privacySensitive()
         }
     }
 }

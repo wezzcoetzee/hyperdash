@@ -158,6 +158,7 @@ struct LiquidationBar: View {
                 Text("Liq. \(Format.price(liq))")
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
+                    .privacySensitive()
             } else {
                 Text("No liquidation price").foregroundStyle(.secondary)
             }
