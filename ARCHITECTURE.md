@@ -99,7 +99,7 @@ Reading is separate. While the app is active and unlocked, `/info` is polled eve
 
 **State**
 
-- **Data from one network must never show under another.** `WalletDataStore` clears on a switch and drops late responses and socket mids. New caches need the network in their key or the same reset.
+- **Data from one network must never show under another.** `WalletDataStore` clears on a switch and drops late responses and socket mids. New caches need the network in their key or the same reset. Price alerts carry their network and fired-liquidation keys are stored per network; only the selected network's alerts are checked.
 - **Money figures need `.privacySensitive()`.** Privacy mode redacts only views marked with it.
 
 **Widget and background**

@@ -17,6 +17,8 @@ struct PriceAlert: Identifiable, Codable, Equatable {
     var coin: String
     var target: Double
     var direction: Direction
+    /// Nil in alerts saved before the network was recorded; those are mainnet.
+    var network: HyperliquidNetwork?
     var isEnabled: Bool
     /// True once price has been observed on the opposite side of the target,
     /// so an alert set at an already-satisfied price waits for a real crossing.
@@ -29,6 +31,7 @@ struct PriceAlert: Identifiable, Codable, Equatable {
         coin: String,
         target: Double,
         direction: Direction,
+        network: HyperliquidNetwork = .mainnet,
         isEnabled: Bool = true,
         isArmed: Bool = false,
         triggeredAt: Date? = nil
@@ -37,12 +40,15 @@ struct PriceAlert: Identifiable, Codable, Equatable {
         self.coin = coin
         self.target = target
         self.direction = direction
+        self.network = network
         self.isEnabled = isEnabled
         self.isArmed = isArmed
         self.triggeredAt = triggeredAt
     }
 
     var isPending: Bool { isEnabled && triggeredAt == nil }
+
+    func belongs(to network: HyperliquidNetwork) -> Bool { (self.network ?? .mainnet) == network }
 }
 
 struct AlertConfig: Codable, Equatable {
@@ -55,6 +61,10 @@ struct AlertConfig: Codable, Equatable {
         liquidationThresholdPct: 10,
         priceAlerts: []
     )
+
+    func priceAlerts(on network: HyperliquidNetwork) -> [PriceAlert] {
+        priceAlerts.filter { $0.belongs(to: network) }
+    }
 
     var hasAny: Bool { liquidationEnabled || priceAlerts.contains(where: \.isPending) }
 }

@@ -29,16 +29,17 @@ struct AlertRunner {
             }
 
             let output = AlertEvaluator.evaluate(.init(
+                network: session.network,
                 marks: marks,
                 positions: positions,
                 config: config,
-                firedLiquidations: AlertPersistence.loadFired(from: defaults)
+                firedLiquidations: AlertPersistence.loadFired(for: session.network, from: defaults)
             ))
 
             var updated = config
             updated.priceAlerts = output.priceAlerts
             AlertPersistence.save(updated, to: defaults)
-            AlertPersistence.saveFired(output.firedLiquidations, to: defaults)
+            AlertPersistence.saveFired(output.firedLiquidations, for: session.network, to: defaults)
 
             for event in output.events {
                 await notifier.deliver(id: event.id, title: event.title, body: event.body)

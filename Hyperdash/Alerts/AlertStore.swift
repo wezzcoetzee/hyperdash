@@ -57,11 +57,16 @@ enum AlertPersistence {
         defaults.set(data, forKey: configKey)
     }
 
-    static func loadFired(from defaults: UserDefaults) -> Set<String> {
-        Set(defaults.stringArray(forKey: firedKey) ?? [])
+    static func loadFired(for network: HyperliquidNetwork, from defaults: UserDefaults) -> Set<String> {
+        Set(defaults.stringArray(forKey: firedKey(network)) ?? [])
     }
 
-    static func saveFired(_ fired: Set<String>, to defaults: UserDefaults) {
-        defaults.set(Array(fired), forKey: firedKey)
+    static func saveFired(_ fired: Set<String>, for network: HyperliquidNetwork, to defaults: UserDefaults) {
+        defaults.set(Array(fired), forKey: firedKey(network))
+    }
+
+    /// Mainnet keeps the original key, so keys saved before the split still apply.
+    private static func firedKey(_ network: HyperliquidNetwork) -> String {
+        network == .mainnet ? firedKey : "\(firedKey).\(network.rawValue)"
     }
 }
