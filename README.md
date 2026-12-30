@@ -40,20 +40,9 @@ In Xcode: select the **Hyperdash** scheme → your device → set your Team unde
 Run the tests (`⌘U`) first — `SigningTests` proves the crypto pipeline works on
 your machine before you trust it with real orders.
 
-## Project layout
+## Architecture
 
-```
-Hyperdash/
-  App/           App entry, root/tab/lock views
-  Models/        Decodable API models + formatting
-  Networking/    /info + /exchange clients, meta resolver
-  Signing/       msgpack, keccak, secp256k1, EIP-712, action builders
-  Security/      Keychain (KeyStore), biometrics
-  Store/         ObservableObject state + view models
-  Views/         SwiftUI screens and components
-HyperdashWidgets/ Home and lock screen widgets (compiles shared files from Hyperdash/)
-HyperdashTests/  Unit tests
-```
+See [ARCHITECTURE.md](ARCHITECTURE.md) for how the app fits together and the rules to keep when changing it.
 
 ## Safety
 

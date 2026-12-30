@@ -108,6 +108,8 @@ A near-monochrome adaptive neutral base carrying iOS system semantics, lit by a 
 - **Loss Red** (`#FF3B30`, iOS system red): Negative PnL, sell-side tags, short-position markers, close/delete actions, and near-liquidation warnings.
 - **Caution Orange** (`#FF9500`, iOS system orange): Testnet state and non-destructive warnings (secure-storage notices, testnet network badge). Signals "pay attention", distinct from loss.
 
+Coloured text uses `gainText`, `lossText` and `cautionText` ([Theme.swift](Hyperdash/Views/Theme.swift)), which are darker than these three in light mode.
+
 ### Neutral
 - **Ink** (`#0B100F`): Primary text (light mode) and base surface (dark mode). A near-black faintly tinted toward the mint hue, never pure `#000`.
 - **Ink Muted** (`#6C7A78`): Secondary text, captions, labels, and dividers. Maps to SwiftUI `.secondary`.
@@ -164,10 +166,10 @@ Sheets (Add Wallet, Trade Confirmation) use the standard iOS sheet presentation 
 - **Style:** Small `{rounded.pill}` (4px) rectangles, colored text over the same color at ~18–25% opacity fill. No border.
 - **Long / Short:** `Gain`/`Loss` text on a matching 18% tint.
 - **Order side (Buy / Sell):** `Gain`/`Loss` `.caption2` bold text.
-- **Network:** `Gain` at 20% for Mainnet, `Caution` at 25% for Testnet, so environment is unmistakable before any trade.
+- **Network:** A capsule, `Gain` for Mainnet and `Caution` for Testnet, both at a 22% fill, so environment is unmistakable before any trade.
 
 ### Cards / Containers
-- **Corner Style:** System grouped-list corners (~10px); the app does not hand-roll card shapes.
+- **Corner Style:** System grouped-list corners (~10px). Cards outside a grouped list, such as those on the dashboard and the portfolio charts, are rounded rectangles using `Theme.surfaceRadius`.
 - **The Account Summary is not a floating card.** It is section content inside a grouped list (balance, then a metrics row for margin/leverage/PnL). Leverage tints from `Gain` toward `Loss` as it climbs, as a risk read.
 - **Background:** `Paper Raised` rows on a `Paper` backdrop; detail lists use `.listRowBackground(.clear)` to sit directly on the grouped surface.
 - **Shadow Strategy:** None. See Elevation.
@@ -187,7 +189,7 @@ Sheets (Add Wallet, Trade Confirmation) use the standard iOS sheet presentation 
 - **Focus:** System default focus treatment; no custom glow.
 - **Order ticket:** Amount-first. One SF Rounded dollar figure fed by a custom 3×4 keypad, never the system keyboard. Percent chips fill a share of buying power; leverage and TP/SL are compact menus in one row. Limit mode adds a price figure, and the keypad edits whichever figure is focused (the other dims to secondary). The reason it can't be sent shows inline in `Caution`.
 - **Price ladder (TP/SL):** A vertical price axis drawn to scale, highest at the top: liquidation (`Caution`, dashed), entry (secondary, dashed), mark (primary, solid), and draggable TP (`Gain`) and SL (`Loss`) handles. A faint 10% band fills from the mark to each trigger. Handles can't cross to the wrong side of the mark. The scale refits when a drag ends, never during one. VoiceOver adjusts each handle in 0.5% steps.
-- **Partial close:** A slider in the close confirmation that snaps at 25/50/75/100% and starts at 100%.
+- **Partial close:** A segmented picker in the close confirmation offering 25/50/75/100%, starting at 100%.
 
 ### Navigation
 - **Structure:** Root `TabView` with three tabs: Dashboard (`chart.bar`), Wallets (`wallet.bifold`) and Settings (`gearshape`). Wallet detail pushes in a navigation stack; Add Wallet, the order ticket (toolbar `plus`), the TP/SL ladder (tap a position) and Trade Confirmation present as sheets. The confirmation stacks over the ticket and ladder, and a completed trade closes both.
