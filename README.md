@@ -19,8 +19,11 @@ A native SwiftUI iOS app for monitoring and trading Hyperliquid wallets.
 ## Requirements
 
 - **Full Xcode** (App Store) — the Command Line Tools alone cannot build iOS apps.
-- A free Apple ID is enough to sideload to your own device (7-day rebuild cycle).
-  TestFlight and push notifications need the paid Apple Developer Program.
+- Signing needs the paid Apple Developer Program, because iCloud wallet-list
+  sync uses iCloud key-value storage. To sideload with a free Apple ID (7-day
+  rebuild cycle), remove `com.apple.developer.ubiquity-kvstore-identifier` from
+  `Hyperdash/Hyperdash.entitlements`; the wallet list then stays on the device.
+  TestFlight and push notifications also need the paid program.
 - The widgets read wallet addresses through the App Group
   `group.com.wcoetzee.hyperdash`. Free provisioning may refuse App Groups; if
   signing fails, remove the group from both entitlements files (the app still
