@@ -95,7 +95,7 @@ struct SettingsView: View {
     }
 
     private var pendingPriceAlertsLabel: String {
-        let count = alerts.config.priceAlerts.filter(\.isPending).count
+        let count = alerts.config.priceAlerts(on: settings.network).filter(\.isPending).count
         return count == 0 ? "None" : "\(count)"
     }
 

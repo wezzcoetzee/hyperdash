@@ -106,7 +106,7 @@ Reading is separate. While the app is active and unlocked, `/info` is polled eve
 
 - **The widget target compiles a hand-picked list of app files** ([project.yml](project.yml)). A new dependency in one of them has to be added to the list or the widget stops building. Nothing that touches signing or the Keychain goes in it, and only public data goes in the App Group.
 - **A widget total is all wallets or nothing.** One failed wallet fails the entry, because a partial total reads as a loss.
-- **Alerts are best-effort.** iOS decides when the background task runs, so a liquidation warning can be late or missing.
+- **Alerts are best-effort.** iOS decides when the background task runs, so a liquidation warning can be late or missing. Price alerts carry their network and fired-liquidation keys are stored per network; only the selected network's alerts are checked.
 
 ## Key decisions
 

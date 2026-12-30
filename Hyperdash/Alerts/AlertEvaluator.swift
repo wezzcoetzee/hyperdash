@@ -25,6 +25,9 @@ enum AlertEvaluator {
     }
 
     struct Input {
+        /// The network `marks` and `positions` came from. Price alerts set on
+        /// the other one are left untouched.
+        var network: HyperliquidNetwork = .mainnet
         var marks: [String: Double]
         var positions: [Position]
         var config: AlertConfig
@@ -73,7 +76,7 @@ enum AlertEvaluator {
         }
 
         for i in alerts.indices {
-            guard alerts[i].isPending,
+            guard alerts[i].isPending, alerts[i].belongs(to: input.network),
                   let mark = input.marks[alerts[i].coin], mark > 0 else { continue }
             let target = alerts[i].target
             let onOppositeSide = alerts[i].direction == .above ? mark < target : mark > target

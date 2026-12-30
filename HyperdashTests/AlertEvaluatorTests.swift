@@ -157,4 +157,41 @@ final class AlertEvaluatorTests: XCTestCase {
         ))
         XCTAssertTrue(out.events.isEmpty)
     }
+
+    // MARK: - Networks
+
+    func testPriceAlertIgnoresTheOtherNetworksMarks() {
+        let alert = PriceAlert(coin: "SOL", target: 100, direction: .below, network: .mainnet, isArmed: true)
+        let out = AlertEvaluator.evaluate(.init(
+            network: .testnet,
+            marks: ["SOL": 90],
+            positions: [],
+            config: config(alerts: [alert]),
+            firedLiquidations: []
+        ))
+        XCTAssertTrue(out.events.isEmpty)
+        XCTAssertEqual(out.priceAlerts, [alert])
+    }
+
+    func testAlertSavedWithoutANetworkLoadsAsMainnet() throws {
+        let json = #"""
+        {"id": "00000000-0000-0000-0000-000000000001", "coin": "BTC", "target": 1,
+         "direction": "above", "isEnabled": true, "isArmed": false}
+        """#
+        let alert = try JSONDecoder().decode(PriceAlert.self, from: Data(json.utf8))
+        XCTAssertTrue(alert.belongs(to: .mainnet))
+        XCTAssertFalse(alert.belongs(to: .testnet))
+    }
+
+    func testFiredLiquidationsAreKeptPerNetwork() {
+        let suite = "AlertEvaluatorTests.fired"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(["Main|BTC"], forKey: "alerts.firedLiquidations.v1")
+
+        AlertPersistence.saveFired([], for: .testnet, to: defaults)
+
+        XCTAssertEqual(AlertPersistence.loadFired(for: .mainnet, from: defaults), ["Main|BTC"])
+        XCTAssertTrue(AlertPersistence.loadFired(for: .testnet, from: defaults).isEmpty)
+    }
 }

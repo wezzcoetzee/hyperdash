@@ -2,18 +2,20 @@ import SwiftUI
 
 struct PriceAlertsView: View {
     @EnvironmentObject private var alerts: AlertStore
+    @EnvironmentObject private var settings: AppSettings
     @State private var adding = false
 
     var body: some View {
-        List {
-            if alerts.config.priceAlerts.isEmpty {
+        let shown = alerts.config.priceAlerts(on: settings.network)
+        return List {
+            if shown.isEmpty {
                 ContentUnavailableView(
                     "No price alerts",
                     systemImage: "bell",
                     description: Text("Add an alert to be notified when a coin crosses a price.")
                 )
             } else {
-                ForEach(alerts.config.priceAlerts) { alert in
+                ForEach(shown) { alert in
                     PriceAlertRow(alert: alert)
                         .swipeActions(edge: .trailing) {
                             Button(role: .destructive) {
@@ -69,6 +71,7 @@ private struct PriceAlertRow: View {
 
 struct AddPriceAlertView: View {
     @EnvironmentObject private var alerts: AlertStore
+    @EnvironmentObject private var settings: AppSettings
     @Environment(\.dismiss) private var dismiss
 
     var coin: String = ""
@@ -127,7 +130,8 @@ struct AddPriceAlertView: View {
         let alert = PriceAlert(
             coin: coinInput.trimmingCharacters(in: .whitespaces).uppercased(),
             target: target,
-            direction: direction
+            direction: direction,
+            network: settings.network
         )
         alerts.addPriceAlert(alert)
         Task { await AlertScheduler.requestAuthorization() }
