@@ -72,6 +72,7 @@ targets:
       - path: Hyperdash/Networking/MetaService.swift
       - path: Hyperdash/Store/SharedDefaults.swift
       - path: Hyperdash/Views/Theme.swift
+      - path: Hyperdash/Views/Components/TidalTrend.swift
     settings:
       groups: [appTargets]
       base:

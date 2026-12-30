@@ -54,6 +54,7 @@ struct OrderTicketView: View {
                 keypad
                 sideButtons.padding()
             }
+            .tidalScreen()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -91,8 +92,6 @@ struct OrderTicketView: View {
         }
     }
 
-    // MARK: Figures
-
     private var figures: some View {
         VStack(spacing: 6) {
             Button { model.focus = .amount } label: {
@@ -125,7 +124,7 @@ struct OrderTicketView: View {
                     .padding(.horizontal, 10)
                     .overlay {
                         RoundedRectangle(cornerRadius: Theme.surfaceRadius)
-                            .stroke(model.focus == .price ? Color.accentColor : .clear)
+                            .stroke(model.focus == .price ? Theme.mint : .clear)
                     }
                 }
                 .buttonStyle(.plain)
@@ -148,8 +147,6 @@ struct OrderTicketView: View {
         let whole = Format.number(Double(parts[0]) ?? 0, fractionDigits: 0)
         return "$" + whole + (parts.count > 1 ? "." + parts[1] : "")
     }
-
-    // MARK: Controls
 
     private var shareChips: some View {
         HStack(spacing: 8) {
@@ -249,6 +246,7 @@ struct OrderTicketView: View {
         }
         .buttonStyle(.borderedProminent)
         .tint(isLong ? .gain : .loss)
+        .foregroundStyle(Theme.ocean)
         .disabled(model.problem != nil)
     }
 
@@ -279,8 +277,10 @@ struct CoinPickerView: View {
                     if coin == selected { Image(systemName: "checkmark") }
                 }
             }
+            .listRowBackground(Theme.surface)
         }
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always))
+        .tidalScreen()
         .navigationTitle("Market")
         .navigationBarTitleDisplayMode(.inline)
         .overlay { if coins.isEmpty { Text("Loading markets…").foregroundStyle(.secondary) } }

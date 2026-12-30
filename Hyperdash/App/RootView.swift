@@ -31,10 +31,12 @@ struct MainTabView: View {
                 .tabItem { Label("Watchlist", systemImage: "star") }
             WalletsListView()
                 .tabItem { Label("Wallets", systemImage: "wallet.bifold") }
+            OrdersView()
+                .tabItem { Label("Orders", systemImage: "list.bullet.rectangle") }
             SettingsView()
                 .tabItem { Label("Settings", systemImage: "gearshape") }
         }
-        // The one privacy switch: only views marked `.privacySensitive()` react to it.
+        .tint(Theme.mint)
         .redacted(reason: settings.privacyMode ? .privacy : [])
     }
 }
@@ -58,6 +60,8 @@ struct LockScreen: View {
             .buttonStyle(.borderedProminent)
         }
         .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .tidalScreen()
         .task { await lock.unlock() }
     }
 }

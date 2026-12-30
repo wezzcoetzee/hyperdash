@@ -4,6 +4,8 @@ A native SwiftUI iOS app for monitoring and trading Hyperliquid wallets.
 
 ## What it does (v1)
 
+- **Dashboard** compares total portfolio value with the balance of wallets that have an agent key. Rank by 24-hour dollar impact, return or balance. The main curve tracks account value; wallet trends and signed daily changes use PnL, not deposits.
+- **Orders** shows open orders across wallets, filterable by trading access. Tap through to the wallet to review or cancel; stale snapshots remain read-only.
 - **Monitor** any wallet by public address: total value, perp positions (leverage,
   liquidation price + distance, funding, uPnL), spot balances, open orders.
 - **Watchlist**: star Hyperliquid core perpetuals without a position. Tap a

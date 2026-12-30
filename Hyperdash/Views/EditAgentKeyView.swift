@@ -29,6 +29,7 @@ struct EditAgentKeyView: View {
                 } footer: {
                     Text("Generate an API wallet at app.hyperliquid.xyz/API and paste its private key. It can trade but cannot withdraw. Stored in the Keychain\(settings.iCloudSyncEnabled ? " and synced via iCloud" : " on this device only").")
                 }
+                .listRowBackground(Theme.surface)
 
                 if hasExistingKey {
                     Section {
@@ -38,14 +39,17 @@ struct EditAgentKeyView: View {
                     } footer: {
                         Text("Removing the key makes this wallet read-only.")
                     }
+                    .listRowBackground(Theme.surface)
                 }
 
                 if let errorMessage {
                     Section {
                         Text(errorMessage).foregroundStyle(.lossText)
                     }
+                    .listRowBackground(Theme.surface)
                 }
             }
+            .tidalScreen()
             .navigationTitle(hasExistingKey ? "Replace Agent Key" : "Add Agent Key")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

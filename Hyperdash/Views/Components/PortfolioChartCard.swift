@@ -42,13 +42,11 @@ struct PortfolioChartCard: View {
             ChartRangePicker(selection: $period, options: PortfolioPeriod.allCases)
         }
         .padding(12)
-        .background(Color(.secondarySystemGroupedBackground),
+        .background(Theme.surface,
                     in: RoundedRectangle(cornerRadius: Theme.surfaceRadius))
         .onChange(of: period) { _, _ in selected = nil }
         .onChange(of: pnlStyle) { _, _ in selected = nil }
     }
-
-    // MARK: - Header
 
     private func windowColor(_ frame: Frame) -> Color {
         guard let change = frame.change?.absolute, change != 0 else { return .secondary }
@@ -58,9 +56,7 @@ struct PortfolioChartCard: View {
     private func header(_ frame: Frame, unit: Calendar.Component) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
-                Text(title.uppercased())
-                    .font(.caption2.weight(.semibold)).tracking(0.5)
-                    .foregroundStyle(.secondary)
+                Text(title).font(.headline)
                 Spacer()
                 if kind == .pnl {
                     ChartOptionToggle(selection: $pnlStyle, options: PnLChartStyle.allCases,
@@ -112,8 +108,6 @@ struct PortfolioChartCard: View {
                          ? Color.secondary
                          : Color.directionText(isPositive: change.absolute > 0))
     }
-
-    // MARK: - Charts
 
     fileprivate static let plotHeight: CGFloat = 172
 
@@ -242,13 +236,11 @@ struct PortfolioChartCard: View {
         let y = frame.yDomain.clamping(point.value)
         PointMark(x: .value("Time", point.date), y: .value("Value", y))
             .symbolSize((diameter + 4) * (diameter + 4))
-            .foregroundStyle(Color(.secondarySystemGroupedBackground))
+            .foregroundStyle(Theme.surface)
         PointMark(x: .value("Time", point.date), y: .value("Value", y))
             .symbolSize(diameter * diameter)
             .foregroundStyle(color)
     }
-
-    // MARK: - Date formats
 
     private var axisDateFormat: Date.FormatStyle {
         switch period {
@@ -294,8 +286,6 @@ extension PnLChartStyle {
     }
 }
 
-// MARK: - Loading placeholder
-
 extension PortfolioChartCard {
     /// The card's chrome at its real dimensions, for the loading state. It lives
     /// beside the card it stands in for so the two keep the same height, padding
@@ -306,9 +296,7 @@ extension PortfolioChartCard {
         var body: some View {
             VStack(alignment: .leading, spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title.uppercased())
-                        .font(.caption2.weight(.semibold)).tracking(0.5)
-                        .foregroundStyle(.secondary)
+                    Text(title).font(.headline)
                     Text("$00,000.00")
                         .font(.system(.title, design: .rounded).weight(.bold))
                         .monospacedDigit()
@@ -330,7 +318,7 @@ extension PortfolioChartCard {
                 }
             }
             .padding(12)
-            .background(Color(.secondarySystemGroupedBackground),
+            .background(Theme.surface,
                         in: RoundedRectangle(cornerRadius: Theme.surfaceRadius))
             .redacted(reason: .placeholder)
             .accessibilityElement(children: .ignore)
@@ -339,8 +327,6 @@ extension PortfolioChartCard {
     }
 }
 
-
-// MARK: - Plot geometry
 
 extension PortfolioChartCard {
     /// Everything the plot needs, derived once per body pass rather than

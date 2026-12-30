@@ -2,15 +2,15 @@
 name: Hyperdash
 description: A native iOS Hyperliquid trading client with the calm of a precision instrument.
 colors:
-  hyperliquid-mint: "#32E7CD"
+  hyperliquid-mint: "#74F2DC"
   mint-pressed: "#22B8A3"
-  gain: "#34C759"
-  loss: "#FF3B30"
-  caution: "#FF9500"
-  ink: "#0B100F"
+  gain: "#80F4CF"
+  loss: "#FFA099"
+  caution: "#FFCE7A"
+  ink: "#071D25"
   ink-muted: "#6C7A78"
-  paper: "#F5F9F8"
-  paper-raised: "#FCFEFD"
+  paper: "#EDF6F5"
+  paper-raised: "#FFFFFF"
 typography:
   display:
     fontFamily: "SF Pro Rounded, -apple-system, system-ui, sans-serif"
@@ -46,7 +46,7 @@ typography:
     letterSpacing: "0.02em"
 rounded:
   pill: "4px"
-  surface: "10px"
+  surface: "16px"
 spacing:
   xs: "2px"
   sm: "4px"
@@ -80,46 +80,34 @@ components:
 
 ## 1. Overview
 
-**Creative North Star: "The Precision Instrument"**
+**Creative North Star: "Tidal"**
 
 Hyperdash is a finely-machined trading tool, not a crypto app. The scene it is built for is exact: one person, one hand on an iPhone, checking a perps position or firing an order, sometimes in bright daylight and sometimes at 2am with real money on the line. Everything answers to that moment. The interface stays quiet so the numbers can be trusted at a glance, and the single mint accent behaves like the one live indicator on an otherwise calm instrument face.
 
-The system leans on iOS itself. Native grouped lists, SF typography, system materials, and standard sheets do the structural work, which is what earns the app its "shipped alongside Wallet and Stocks" feel. Design here is close to invisible: its job is legibility and dependability, never persuasion. There is nothing to sell, so nothing decorates. The one deliberate flourish is the account balance, set large in SF Rounded, the way Stocks renders a headline figure, so the most important number in the app reads instantly.
+The system leans on iOS itself. Native grouped lists, SF typography, system materials, and standard sheets do the structural work, which is what earns the app its "shipped alongside Wallet and Stocks" feel. Design here is close to invisible: its job is legibility and dependability, never persuasion. There is nothing to sell, so nothing decorates. Portfolio and trading balances sit above a filled 24-hour account-value chart. The nearest liquidation warning and ranked wallet movements follow, with supporting metrics below.
 
 This system explicitly rejects the **neon crypto casino**: no glowing gradients, no hype-green candles, no gamified dopamine, no confetti, no saturated neon on black. It equally rejects the **cluttered pro-trader terminal** (a wall of tiny numbers) and the **generic fintech / neobank** look (interchangeable rounded cards and hero-metric templates). Restraint is the identity.
 
 **Key Characteristics:**
 - Native-first: iOS grouped lists, SF type, system semantic colors, standard sheets.
-- One brand voice: Hyperliquid mint (`#32E7CD`) as the sole accent, used sparingly.
-- Money reads first: SF Rounded for the balance, monospaced figures for sizes and addresses.
+- One brand voice: Hyperliquid mint (`#74F2DC`) as the sole accent, used sparingly.
+- Money reads first: SF with tabular digits for the balance, monospaced figures for sizes and addresses.
 - Adaptive: full light and dark support; legible in daylight and in the dark.
 - Flat and calm: tonal grouping for depth, never shadows or glows.
 
 ## 2. Colors
 
-A near-monochrome adaptive neutral base carrying iOS system semantics, lit by a single mint accent and the conventional gain/loss signal pair.
+[Theme.swift](Hyperdash/Views/Theme.swift) adapts Tidal to the chosen appearance. The screen fades from teal into ocean, with flat raised rows. Price direction uses both a sign and a color. Amber identifies liquidation risk, Testnet and warnings.
 
-### Primary
-- **Hyperliquid Mint** (`#32E7CD`, `oklch(83% 0.14 178)`): The brand's one voice, wired through SwiftUI's `.tint`. It marks interactive and identity elements only: the primary action button, the wallet glyph, the lock/Face ID affordance. It is a signal, not a surface.
-- **Mint Pressed** (`#22B8A3`): The deeper mint for the primary button's pressed state; provides contrast without introducing a second hue.
-
-### Secondary (signal colors)
-- **Gain Green** (`#34C759`, iOS system green): Positive PnL, positive ROE, buy-side order tags, and long-position markers. Meaning is always reinforced by a `+` sign or the word "Long", never carried by hue alone.
-- **Loss Red** (`#FF3B30`, iOS system red): Negative PnL, sell-side tags, short-position markers, close/delete actions, and near-liquidation warnings.
-- **Caution Orange** (`#FF9500`, iOS system orange): Testnet state and non-destructive warnings (secure-storage notices, testnet network badge). Signals "pay attention", distinct from loss.
-
-Coloured text uses `gainText`, `lossText` and `cautionText` ([Theme.swift](Hyperdash/Views/Theme.swift)), which are darker than these three in light mode.
-
-### Neutral
-- **Ink** (`#0B100F`): Primary text (light mode) and base surface (dark mode). A near-black faintly tinted toward the mint hue, never pure `#000`.
-- **Ink Muted** (`#6C7A78`): Secondary text, captions, labels, and dividers. Maps to SwiftUI `.secondary`.
-- **Paper** (`#F5F9F8`): The grouped-list backdrop on light; a near-white faintly tinted toward mint, never pure `#fff`.
-- **Paper Raised** (`#FCFEFD`): Individual list rows and section content that sit above the backdrop.
-
-Neutrals are driven by iOS adaptive system colors so both appearances stay correct. The hex values above are the sanctioned tint target: any custom (non-system) surface should carry the faint mint tint rather than a neutral gray.
-
-### Named Rules
-**The One Voice Rule.** Mint appears on no more than ~10% of any screen. It is reserved for the single primary action and identity glyphs. If two things are mint, one of them is wrong.
+| Token | Dark | Light |
+|---|---|---|
+| Tide | `#104F58` | `#BEECE6` |
+| Ocean | `#071D25` | `#EDF6F5` |
+| Surface | `#102E36` | `#FFFFFF` |
+| Mint | `#74F2DC` | `#006C68` |
+| Gain | `#80F4CF` | `#006A4F` |
+| Loss | `#FFA099` | `#B62742` |
+| Caution | `#FFCE7A` | `#854700` |
 
 **The Signal-Not-Decoration Rule.** Green, red, and orange only ever encode state. They never style a heading, a border, or a background for looks. If a color is not reporting a fact, it is not allowed.
 
@@ -140,7 +128,7 @@ Neutrals are driven by iOS adaptive system colors so both appearances stay corre
 - **Label** (SF, Bold, 11pt / `.caption2`): Uppercase-weight pills and tags (Long/Short, network, order side), with slight tracking.
 
 ### Named Rules
-**The Monospaced Money Rule.** Every number that represents money, size, or an address is set in SF Mono. Prose and labels are proportional SF; figures are never proportional. Columns of numbers must align on the digit.
+**The Monospaced Money Rule.** Use tabular digits for monetary values and SF Mono for addresses. Prose and labels are proportional SF; figures are never proportional. Columns of numbers must align on the digit.
 
 **The One Headline Rule.** SF Rounded at display size is spent on exactly one element per screen: the balance. Nothing else earns that weight.
 
@@ -156,7 +144,7 @@ Sheets (Add Wallet, Trade Confirmation) use the standard iOS sheet presentation 
 ## 5. Components
 
 ### Buttons
-- **Shape:** Continuous iOS corners at the system default (~`{rounded.surface}`, 10px).
+- **Shape:** Continuous iOS corners at the system default (~`{rounded.surface}`, 16px).
 - **Primary:** SwiftUI `.borderedProminent` tinted mint. Mint fill, `Ink` label, used for the single committing action per screen (Unlock, Confirm Trade, Add). Pressed state deepens to `Mint Pressed`.
 - **Secondary:** `.bordered` / plain, label in `.tint` mint on a neutral surface.
 - **Destructive:** Red-tinted swipe actions and buttons for Close Position and Delete Wallet. Destructive intent is always red and always requires a deliberate gesture.
@@ -171,11 +159,12 @@ Sheets (Add Wallet, Trade Confirmation) use the standard iOS sheet presentation 
 ### Cards / Containers
 - **Corner Style:** System grouped-list corners (~10px). Cards outside a grouped list, such as those on the dashboard and the portfolio charts, are rounded rectangles using `Theme.surfaceRadius`.
 - **The Account Summary is not a floating card.** It is section content inside a grouped list (balance, then a metrics row for margin/leverage/PnL). Leverage tints from `Gain` toward `Loss` as it climbs, as a risk read.
-- **Background:** `Paper Raised` rows on a `Paper` backdrop; detail lists use `.listRowBackground(.clear)` to sit directly on the grouped surface.
+- **Background:** `Paper Raised` rows on a `Paper` backdrop; detail lists use `.listRowBackground(Theme.surface)` to sit directly on the grouped surface.
 - **Shadow Strategy:** None. See Elevation.
 - **Internal Padding:** Vertical rhythm at `{spacing.sm}`–`{spacing.xl}` (4–16px); rows breathe with `.padding(.vertical, 4)`.
 
 ### Charts
+- **Overview:** A mint line and area fill show the portfolio value over time. Wallet sparklines use 24h PnL, excluding transfers. Hide wallet and portfolio charts in privacy mode.
 - **Headline:** The card's figure is set in SF Rounded and becomes the scrubbed value while a finger is down; the subline shows the window's signed change, or the scrubbed date.
 - **Line:** 2pt, coloured `Gain`/`Loss` by the window's direction (secondary when flat). No area fill, no gridlines, no y-axis labels; only the high and low are annotated, and a faint dotted rule marks the period-open value.
 - **Bars (PnL only):** Per-bucket deltas (hourly on 1D, daily otherwise, monthly for long all-time spans), diverging from zero, with rounded ends and a 2px gap. A small line/bars toggle sits in the card header.
@@ -192,16 +181,16 @@ Sheets (Add Wallet, Trade Confirmation) use the standard iOS sheet presentation 
 - **Partial close:** A segmented picker in the close confirmation offering 25/50/75/100%, starting at 100%.
 
 ### Navigation
-- **Structure:** Root `TabView` with three tabs: Dashboard (`chart.bar`), Wallets (`wallet.bifold`) and Settings (`gearshape`). Wallet detail pushes in a navigation stack; Add Wallet, the order ticket (toolbar `plus`), the TP/SL ladder (tap a position) and Trade Confirmation present as sheets. The confirmation stacks over the ticket and ladder, and a completed trade closes both.
+- **Structure:** Root `TabView` with five tabs: Dashboard, Watchlist, Wallets, Orders and Settings. Orders links to the owning wallet for review and cancellation. Wallet detail pushes in a navigation stack; Add Wallet, the order ticket (toolbar `plus`), the TP/SL ladder (tap a position) and Trade Confirmation present as sheets. The confirmation stacks over the ticket and ladder, and a completed trade closes both.
 - **Peek:** Pressing and holding the eye in the Wallets toolbar overlays every wallet's value, ranked, and hides on release. Long-pressing a single row opens the native context-menu preview.
-- **States:** System tab-bar tint (mint) for the active tab. Standard large-title navigation.
+- **States:** System tab-bar tint (mint) for the active tab. Large titles except for the compact dashboard header with its update time.
 - **Lock:** A full-screen lock gate (`lock.shield`, mint) precedes the tabs when biometric lock is on; Face ID unlock is a prominent mint button.
 
 ## 6. Do's and Don'ts
 
 ### Do:
-- **Do** keep mint to ~10% of any screen: one primary action, identity glyphs only (The One Voice Rule).
-- **Do** set every price, size, PnL, and address in SF Mono, aligned on the digit (The Monospaced Money Rule).
+- **Do** keep mint to ~10% of any screen: actions, navigation and the portfolio trend.
+- **Do** set every price, size, PnL, and address with tabular figures, aligned on the digit (The Monospaced Money Rule).
 - **Do** reinforce gain/loss with a `+`/`-` sign or a word ("Long", "Buy"), never hue alone.
 - **Do** convey depth through tonal grouping and insets, the way native Settings and Wallet do.
 - **Do** gate every money-spending action behind explicit, deliberate confirmation (sheet + biometric), and color destructive paths red.
@@ -215,5 +204,5 @@ Sheets (Add Wallet, Trade Confirmation) use the standard iOS sheet presentation 
 - **Don't** ship the **generic fintech / neobank** look: no interchangeable rounded-card grids, no hero-metric template (big number + gradient accent + supporting stat cards). The balance is a native Stocks-style figure, not a marketing hero.
 - **Don't** use gradient text (`background-clip: text`) or side-stripe accent borders anywhere.
 - **Don't** introduce a second accent hue. Mint is the only voice; green/red/orange are signals, not styling.
-- **Don't** use pure `#000` or `#fff`; neutrals are faintly mint-tinted or adaptive system colors.
+- **Don't** use fixed light-mode surfaces in dark mode.
 - **Don't** animate for decoration; motion is functional feedback only, and must respect Reduce Motion.

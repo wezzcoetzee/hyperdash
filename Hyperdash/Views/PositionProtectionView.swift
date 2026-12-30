@@ -64,6 +64,7 @@ struct PositionProtectionView: View {
                     }
                     .listRowInsets(EdgeInsets(top: 12, leading: 8, bottom: 12, trailing: 12))
                 }
+                .listRowBackground(Theme.surface)
 
                 Section {
                     levelRow(.takeProfit, price: takeProfit)
@@ -71,8 +72,10 @@ struct PositionProtectionView: View {
                 } footer: {
                     if let warning { Text(warning).foregroundStyle(.cautionText) }
                 }
+                .listRowBackground(Theme.surface)
             }
             .task(id: chartRequest) { await loadChart() }
+            .tidalScreen()
             .navigationTitle("\(position.coin) \(position.directionLabel)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -107,7 +110,6 @@ struct PositionProtectionView: View {
         }
     }
 
-    // MARK: Price chart
 
     private var chartRequest: CoinChartModel.Request {
         .init(coin: position.coin, range: range, network: settings.network, attempt: chartAttempt)
@@ -154,7 +156,6 @@ struct PositionProtectionView: View {
         }
     }
 
-    // MARK: Rows
 
     private func levelRow(_ kind: Protection.Kind, price: Double?) -> some View {
         let title = kind == .takeProfit ? "Take profit" : "Stop loss"
@@ -203,7 +204,6 @@ struct PositionProtectionView: View {
         return pastLiquidation ? "The stop is past liquidation, so liquidation would hit first." : nil
     }
 
-    // MARK: Editing
 
     private func set(_ kind: Protection.Kind, _ price: Double?) {
         switch kind {

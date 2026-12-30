@@ -48,7 +48,7 @@ flowchart LR
 |---|---|---|
 | App | Owns the stores, and runs the poll and live feed | [Hyperdash/App](Hyperdash/App) |
 | Views and view models | Screens and their state | [Hyperdash/Views](Hyperdash/Views), [Hyperdash/Store](Hyperdash/Store) |
-| `WalletDataStore` | The one cache of per-wallet snapshots and portfolios | [WalletDataStore.swift](Hyperdash/Store/WalletDataStore.swift) |
+| `WalletDataStore` | Shared snapshots and portfolios for Dashboard, Wallets, wallet detail and Orders. Orders filters cached data locally; actions stay in wallet detail | [WalletDataStore.swift](Hyperdash/Store/WalletDataStore.swift) |
 | Networking | `/info`, `/exchange` and WebSocket clients, asset metadata | [Hyperdash/Networking](Hyperdash/Networking) |
 | `TradeDesk` | Turns a trade intent into a plan, then signs and submits it | [TradeDesk.swift](Hyperdash/Trading/TradeDesk.swift) |
 | Vault and Keychain | Hold agent keys and release one for a trade | [Hyperdash/Security](Hyperdash/Security) |

@@ -9,7 +9,7 @@ struct WatchDetailView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var range = CandleRange.day
     @State private var selectedInterval = BarInterval.hour
-    @State private var style = ChartStyle.line
+    @State private var style = ChartStyle.standard
     @State private var history: Loadable<[Candle]> = .loading
     @State private var scrubbed: Candle?
     @State private var editing = false
@@ -37,19 +37,27 @@ struct WatchDetailView: View {
                         }
                         Spacer()
                         Picker("Style", selection: $style) {
-                            ForEach(ChartStyle.allCases) { Text($0.label).tag($0) }
-                        }
+                            ForEach([ChartStyle.line, .candles]) { Text($0.label).tag($0) }
+                        }.pickerStyle(.segmented)
                     }.pickerStyle(.menu).labelsHidden()
                 }
                 .buttonStyle(.borderless)
-            }.listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                .tint(Theme.mint)
+            }
+            .listRowBackground(Theme.surface)
             WatchAlerts(coins: [coin], store: store, interval: interval, detail: true)
         }
-        .navigationTitle(coin).navigationBarTitleDisplayMode(.inline)
+        .tidalScreen()
+        .navigationTitle("\(coin) perp").navigationBarTitleDisplayMode(.inline)
         .toolbar {
             Button("Remove from Watchlist", systemImage: "star.fill") {
                 store.toggle(coin)
                 dismiss()
+            }
+            NavigationLink {
+                PriceAlertsView()
+            } label: {
+                Label("Manage alerts", systemImage: "bell")
             }
         }
         .sheet(isPresented: $editing) {
@@ -86,18 +94,19 @@ struct WatchDetailView: View {
             if let last = candles.last, let first = candles.first {
                 let price = scrubbed?.close ?? data.liveCoreMids[coin] ?? last.close
                 HStack {
-                    Text(Format.price(price)).font(.system(.largeTitle, design: .rounded).bold()).monospacedDigit()
+                    Text(Format.price(price)).font(.largeTitle.bold()).monospacedDigit()
+                        .lineLimit(1).minimumScaleFactor(0.6)
                     Spacer()
                     if let scrubbed {
                         Text(scrubbed.openTime, format: CoinChart.scrubDateFormat(for: range)).font(.caption)
                     } else if first.open > 0 {
                         VStack(alignment: .trailing) {
-                            Text(Format.signedPercent((price / first.open - 1) * 100)).bold()
+                            let change = Format.signedPercent((price / first.open - 1) * 100)
+                            Text("\(change) · \(range == .day ? "24h" : range.label)").bold()
                             Text(Format.signedPrice(price - first.open)).font(.caption)
                         }.foregroundStyle(Color.directionText(isPositive: price >= first.open))
                     }
                 }
-                Text("Hyperliquid · \(coin) perp").font(.caption).foregroundStyle(.secondary)
                 HStack {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack {
@@ -113,10 +122,10 @@ struct WatchDetailView: View {
                             }
                         }
                     }
-                    Button("Indicator", systemImage: "plus") { editing = true }.fixedSize()
-                }.font(.caption)
+                    Button("Indicators", systemImage: "plus") { editing = true }.fixedSize()
+                }.font(.subheadline)
                 CoinChart(candles: candles, style: style, overlays: overlays, scrubbed: $scrubbed)
-                    .frame(height: 230)
+                    .frame(height: 190)
             } else { Text("No price history yet.") }
         }
     }
@@ -158,6 +167,7 @@ private struct IndicatorEditor: View {
                         }
                     }.onDelete { indicators.remove(atOffsets: $0) }
                 }
+                .listRowBackground(Theme.surface)
                 Section {
                     Picker("Average", selection: $kind) {
                         Text("Simple").tag(MovingAverage.Kind.simple)
@@ -172,7 +182,9 @@ private struct IndicatorEditor: View {
                 } header: { Text("Add moving average") } footer: {
                     Text("Use 2–500 candles. Hiding or removing a line won’t turn off its alerts.")
                 }
+                .listRowBackground(Theme.surface)
             }
+            .tidalScreen()
             .navigationTitle("Indicators").navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done") { dismiss() } }
         }

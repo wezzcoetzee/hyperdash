@@ -1,45 +1,5 @@
 import SwiftUI
 
-struct DashboardSummaryCard: View {
-    @EnvironmentObject private var settings: AppSettings
-    let totals: DashboardViewModel.Totals
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Total Balance")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Text(Format.usd(totals.balance))
-                    .font(.system(.largeTitle, design: .rounded).weight(.bold))
-                    .monospacedDigit()
-                    .minimumScaleFactor(0.6)
-                    .lineLimit(1)
-                    .privacySensitive()
-            }
-            .contentShape(Rectangle())
-            .onTapGesture { settings.privacyMode.toggle() }
-            .sensoryFeedback(.impact(weight: .light), trigger: settings.privacyMode)
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityHint(settings.privacyMode ? "Shows balances" : "Hides balances")
-
-            Divider()
-
-            SummaryMetricsRow(metrics: [
-                .init("Open PnL", Format.signedUSD(totals.openPnl),
-                      tint: totals.openPnl == 0 ? .primary : .directionText(isPositive: totals.openPnl >= 0)),
-                .init("Open Exposure", Format.usd(totals.openExposure)),
-                .init("Wallets", "\(totals.walletCount)")
-            ])
-        }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemGroupedBackground),
-                    in: RoundedRectangle(cornerRadius: Theme.surfaceRadius))
-    }
-}
-
 struct SummaryMetric: Identifiable {
     var id: String { title }
     let title: String
@@ -139,9 +99,7 @@ struct SpotHoldingsCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Spot Holdings".uppercased())
-                .font(.caption2.weight(.semibold)).tracking(0.5)
-                .foregroundStyle(.secondary)
+            Text("Spot Holdings").font(.headline)
             ForEach(Array(holdings.enumerated()), id: \.element.id) { index, holding in
                 if index > 0 { Divider() }
                 row(holding)
@@ -149,7 +107,7 @@ struct SpotHoldingsCard: View {
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.secondarySystemGroupedBackground),
+        .background(Theme.surface,
                     in: RoundedRectangle(cornerRadius: Theme.surfaceRadius))
     }
 
@@ -214,8 +172,8 @@ struct ShortLongRatioCard: View {
     private var bar: some View {
         GeometryReader { geo in
             HStack(spacing: 0) {
-                Color.green.frame(width: geo.size.width * (exposure.longShare ?? 0))
-                Color.red.frame(width: geo.size.width * (exposure.shortShare ?? 0))
+                Color.gain.frame(width: geo.size.width * (exposure.longShare ?? 0))
+                Color.loss.frame(width: geo.size.width * (exposure.shortShare ?? 0))
             }
         }
         .frame(height: 8)
@@ -241,7 +199,7 @@ struct ShortLongRatioCard: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity)
-        .background(Color(.tertiarySystemGroupedBackground),
+        .background(Theme.ocean,
                     in: RoundedRectangle(cornerRadius: Theme.surfaceRadius))
     }
 }

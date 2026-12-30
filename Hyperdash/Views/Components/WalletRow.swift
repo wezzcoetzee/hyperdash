@@ -5,6 +5,7 @@ struct WalletRow: View {
     let hasKey: Bool
     var expiry: AgentKeyExpiry?
     let data: WalletData?
+    let isStale: Bool
     let liquidationThresholdPct: Double
 
     private var nearLiquidation: Double? {
@@ -12,39 +13,36 @@ struct WalletRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: wallet.icon.rawValue)
-                .foregroundStyle(.tint)
-                .font(.title2)
-                .frame(width: 28)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
+        HStack(spacing: 10) {
+            WalletAvatar(wallet: wallet)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 5) {
                     Text(wallet.name).font(.headline).lineLimit(1)
-                    if let nearLiquidation {
-                        Label("liq \(Format.percent(nearLiquidation, fractionDigits: 0))",
-                              systemImage: "exclamationmark.triangle.fill")
-                            .font(.caption2.weight(.semibold))
-                            .monospacedDigit()
-                            .foregroundStyle(.cautionText)
-                            .accessibilityLabel("Liquidation risk, \(Format.percent(nearLiquidation)) away")
-                    }
                     keyIndicator
                 }
-                detail
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                if let nearLiquidation {
+                    Label("\(Format.percent(nearLiquidation)) to liq.", systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(.cautionText)
+                        .accessibilityLabel("Liquidation risk, \(Format.percent(nearLiquidation)) away")
+                } else {
+                    detail.font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                if isStale { WalletSyncLabel(hasData: data != nil) }
             }
-            Spacer(minLength: 8)
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(data.map { Format.usd($0.value) } ?? "$00,000.00")
-                    .font(.subheadline.monospaced().weight(.semibold))
-                DayChangeText(change: data?.dayChange)
-                    .font(.caption.monospaced())
+            Spacer(minLength: 0)
+            VStack(alignment: .trailing, spacing: 3) {
+                Text(data.map { Format.usd($0.value) } ?? (isStale ? "—" : "$00,000.00"))
+                    .font(.subheadline.weight(.semibold))
+                DayChangeText(change: data?.dayChange, showsAmount: true)
+                    .font(.caption)
             }
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.75)
             .privacySensitive()
-            .redacted(reason: data == nil ? .placeholder : [])
+            .redacted(reason: data == nil && !isStale ? .placeholder : [])
         }
         .padding(.vertical, 4)
     }
@@ -73,8 +71,29 @@ struct WalletRow: View {
     }
 }
 
-/// A signed 24h move: the percentage when there is a base to measure from,
-/// otherwise the dollar amount. Sign always leads, so colour is never the only cue.
+struct WalletAvatar: View {
+    let wallet: Wallet
+
+    var body: some View {
+        Image(systemName: wallet.icon.rawValue)
+            .font(.body.weight(.medium))
+            .foregroundStyle(.tint)
+            .frame(width: 34, height: 34)
+            .background(Theme.mint.opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+            .accessibilityHidden(true)
+    }
+}
+
+struct WalletSyncLabel: View {
+    let hasData: Bool
+
+    var body: some View {
+        Text(hasData ? "Last known" : "Sync failed")
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.cautionText)
+    }
+}
+
 struct DayChangeText: View {
     let change: DayChange?
     var showsAmount = false
@@ -127,6 +146,7 @@ struct UpdatedLabel: View {
 struct WalletPreview: View {
     let wallet: Wallet
     let data: WalletData?
+    let isStale: Bool
 
     private var topPositions: [DexPosition] {
         Array((data?.snapshot.openPositions ?? [])
@@ -137,9 +157,12 @@ struct WalletPreview: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Label(wallet.name, systemImage: wallet.icon.rawValue)
-                    .font(.headline)
-                Text(data.map { Format.usd($0.value) } ?? "$00,000.00")
+                HStack {
+                    WalletAvatar(wallet: wallet)
+                    Text(wallet.name).font(.headline)
+                    if isStale { WalletSyncLabel(hasData: data != nil) }
+                }
+                Text(data.map { Format.usd($0.value) } ?? (isStale ? "—" : "$00,000.00"))
                     .font(.title2.monospaced().weight(.semibold))
                 DayChangeText(change: data?.dayChange, showsAmount: true)
                     .font(.caption.monospaced())
@@ -160,8 +183,9 @@ struct WalletPreview: View {
                 }
             }
         }
-        .redacted(reason: data == nil ? .placeholder : [])
+        .redacted(reason: data == nil && !isStale ? .placeholder : [])
         .padding()
         .frame(width: 300, alignment: .leading)
+        .background(Theme.ocean)
     }
 }

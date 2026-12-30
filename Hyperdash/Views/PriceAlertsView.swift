@@ -14,6 +14,7 @@ struct PriceAlertsView: View {
                     systemImage: "bell",
                     description: Text("Add an alert to be notified when a coin crosses a price.")
                 )
+                .listRowBackground(Theme.surface)
             } else {
                 ForEach(shown) { alert in
                     PriceAlertRow(alert: alert)
@@ -27,17 +28,19 @@ struct PriceAlertsView: View {
                                 Button {
                                     alerts.resetPriceAlert(alert)
                                 } label: { Label("Reset", systemImage: "arrow.clockwise") }
-                                .tint(.blue)
+                                .tint(Theme.mint)
                             }
                         }
                 }
+                .listRowBackground(Theme.surface)
             }
         }
+        .tidalScreen()
         .navigationTitle("Price Alerts")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button { adding = true } label: { Image(systemName: "plus") }
+                Button("Add alert", systemImage: "plus") { adding = true }
             }
         }
         .sheet(isPresented: $adding) {
@@ -48,26 +51,35 @@ struct PriceAlertsView: View {
 
 struct PriceAlertRow: View {
     let alert: PriceAlert
+    var showCoin = true
+
+    private var title: String {
+        guard let rule = alert.averageRule else { return alert.summary }
+        return "\(rule.condition.rawValue) \(rule.average.id)"
+    }
+
+    private var source: String {
+        guard let rule = alert.averageRule else { return "Price target" }
+        return "\(rule.interval.rawValue) candle \(rule.condition == .touch ? "range" : "close")"
+    }
 
     var body: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(alert.coin).font(.headline)
-                Text(alert.summary)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+        HStack(spacing: 12) {
+            Image(systemName: alert.isPending ? "bell" : "bell.slash")
+                .foregroundStyle(alert.isPending ? Theme.mint : Color.secondary)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(showCoin ? "\(alert.coin) · \(title)" : title)
+                    .font(.subheadline.weight(.semibold)).monospacedDigit()
+                Text("\(source) · \(alert.repeats == true ? "Repeats" : "Once")")
+                    .font(.caption).foregroundStyle(.secondary)
             }
-            Spacer()
-            if alert.triggeredAt != nil {
-                Label("Triggered", systemImage: "checkmark.circle")
-                    .labelStyle(.iconOnly)
-                    .foregroundStyle(.secondary)
-            } else if !alert.isEnabled {
-                Text("Off").font(.caption).foregroundStyle(.secondary)
-            } else {
-                Text(alert.repeats == true ? "Repeats" : "Once").font(.caption).foregroundStyle(.secondary)
-            }
+            Spacer(minLength: 0)
+            Text(alert.triggeredAt != nil ? "Triggered" : alert.isEnabled ? "Active" : "Off")
+                .font(.caption.weight(.medium))
+                .foregroundStyle(alert.isPending ? Theme.mint : Color.secondary)
         }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -118,10 +130,12 @@ struct AddPriceAlertView: View {
                 if coins.isEmpty {
                     TextField("Coin (e.g. BTC)", text: $coin)
                         .textInputAutocapitalization(.characters).autocorrectionDisabled()
+                        .listRowBackground(Theme.surface)
                 } else if coins.count > 1 {
                     Picker("Market", selection: $coin) {
                         ForEach(coins, id: \.self) { Text($0).tag($0) }
                     }.onChange(of: coin) { average = choices[0] }
+                    .listRowBackground(Theme.surface)
                 }
                 Section("Compare price with") {
                     Picker("Compare price with", selection: $useAverage) {
@@ -137,6 +151,7 @@ struct AddPriceAlertView: View {
                         }
                     }
                 }
+                .listRowBackground(Theme.surface)
                 Section("Notify me when price") {
                     if useAverage {
                         Picker("Condition", selection: $condition) {
@@ -163,15 +178,21 @@ struct AddPriceAlertView: View {
                         Text("Every time").tag(true)
                     }
                 }
+                .listRowBackground(Theme.surface)
                 Section {
                     if useAverage {
                         Text(explanation).font(.subheadline)
                     }
-                    Button("Create alert") { Task { await add() } }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(saving || symbol.isEmpty || (!useAverage && target == nil))
+                    Button { Task { await add() } } label: {
+                        Text("Create alert").bold().frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Theme.mint).foregroundStyle(Theme.ocean)
+                    .disabled(saving || symbol.isEmpty || (!useAverage && target == nil))
                 } footer: { Text("Checks run on this device. Background alerts may arrive late or be missed.") }
+                .listRowBackground(Theme.surface)
             }
+            .tidalScreen()
             .navigationTitle(coins.isEmpty ? "New alert" : "\(coin) alert")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
