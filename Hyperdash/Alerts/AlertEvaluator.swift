@@ -34,6 +34,7 @@ enum AlertEvaluator {
         /// Keys ("wallet|coin") of positions already alerted, to suppress repeats.
         var firedLiquidations: Set<String>
         var now: Date = Date()
+        var candles: [CandleKey: [Candle]] = [:]
     }
 
     struct Output: Equatable {
@@ -76,8 +77,21 @@ enum AlertEvaluator {
         }
 
         for i in alerts.indices {
-            guard alerts[i].isPending, alerts[i].belongs(to: input.network),
-                  let mark = input.marks[alerts[i].coin], mark > 0 else { continue }
+            guard alerts[i].isPending, alerts[i].belongs(to: input.network) else { continue }
+            if var rule = alerts[i].averageRule {
+                let key = CandleKey(coin: alerts[i].coin, interval: rule.interval)
+                guard let bars = input.candles[key] else { continue }
+                let hit = rule.check(bars, now: input.now)
+                alerts[i].averageRule = rule
+                if let hit {
+                    if alerts[i].repeats != true { alerts[i].triggeredAt = hit.closeTime }
+                    events.append(Event(id: "average-\(alerts[i].id)-\(hit.id.timeIntervalSince1970)",
+                                        title: "\(key.coin) · \(rule.label)",
+                                        body: "Candle closed at \(Format.price(hit.close))."))
+                }
+                continue
+            }
+            guard let mark = input.marks[alerts[i].coin], mark > 0 else { continue }
             let target = alerts[i].target
             let onOppositeSide = alerts[i].direction == .above ? mark < target : mark > target
             if !alerts[i].isArmed {
@@ -86,7 +100,8 @@ enum AlertEvaluator {
             }
             let crossed = alerts[i].direction == .above ? mark >= target : mark <= target
             if crossed {
-                alerts[i].triggeredAt = input.now
+                if alerts[i].repeats == true { alerts[i].isArmed = false }
+                else { alerts[i].triggeredAt = input.now }
                 events.append(Event(
                     id: "price-\(alerts[i].id.uuidString)",
                     title: "\(alerts[i].coin) price alert",

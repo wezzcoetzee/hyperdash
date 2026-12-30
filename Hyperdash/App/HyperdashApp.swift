@@ -1,5 +1,15 @@
 import SwiftUI
 import WidgetKit
+import UserNotifications
+
+private final class AlertPresenter: NSObject, UNUserNotificationCenterDelegate {
+    static let shared = AlertPresenter()
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter,
+                                willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [.banner, .sound]
+    }
+}
 
 @main
 struct HyperdashApp: App {
@@ -12,6 +22,7 @@ struct HyperdashApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
+        UNUserNotificationCenter.current().delegate = AlertPresenter.shared
         let settings = AppSettings()
         let walletStore = WalletStore(iCloudSyncEnabled: settings.iCloudSyncEnabled)
         _settings = StateObject(wrappedValue: settings)
@@ -45,6 +56,13 @@ struct HyperdashApp: App {
                     walletStore.setiCloudSyncEnabled(enabled)
                 }
                 .task(id: autoRefreshKey) { await autoRefresh() }
+                .task(id: autoRefreshKey) {
+                    guard canSyncLive else { return }
+                    while !Task.isCancelled {
+                        await AlertRunner(session: settings.session, wallets: walletStore.wallets).run(store: alerts)
+                        try? await Task.sleep(for: .seconds(30))
+                    }
+                }
                 .task(id: liveMidsKey) { await followLiveMids() }
                 .onChange(of: widgetFeed, initial: true) { _, feed in
                     if feed.publish() { WidgetCenter.shared.reloadAllTimelines() }
@@ -92,8 +110,11 @@ struct HyperdashApp: App {
     private func followLiveMids() async {
         guard canSyncLive else { return }
         let network = settings.network
+        let runner = AlertRunner(session: settings.session, wallets: [])
         for await mids in MidsFeed.stream(network: network) {
+            guard !Task.isCancelled, settings.network == network else { return }
             walletData.apply(coreMids: mids, network: network)
+            await runner.checkLiveMids(mids, store: alerts)
             try? await Task.sleep(for: .seconds(1))
         }
     }
@@ -101,13 +122,7 @@ struct HyperdashApp: App {
     private func handleScenePhase(_ phase: ScenePhase) {
         switch phase {
         case .active:
-            // Pick up any alerts fired by the background task while suspended,
-            // then check once now so alerts also fire while the app is open.
             alerts.reload()
-            Task {
-                await AlertRunner(session: settings.session, wallets: walletStore.wallets).run()
-                alerts.reload()
-            }
         case .background:
             AlertScheduler.schedule()
         default:

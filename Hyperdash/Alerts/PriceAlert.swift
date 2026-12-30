@@ -1,8 +1,5 @@
 import Foundation
 
-/// A user-defined price-crossing alert on a perp mark. One-shot: it arms once
-/// price is seen on the opposite side of the target, fires when price crosses
-/// to the target side, then stays triggered until deleted or reset.
 struct PriceAlert: Identifiable, Codable, Equatable {
     enum Direction: String, Codable, CaseIterable, Identifiable {
         case above
@@ -25,6 +22,10 @@ struct PriceAlert: Identifiable, Codable, Equatable {
     var isArmed: Bool
     /// Set when the alert fires; nil means still pending.
     var triggeredAt: Date?
+    var averageRule: AverageRule?
+    var repeats: Bool?
+
+    var summary: String { averageRule?.label ?? "\(direction.label) \(Format.price(target))" }
 
     init(
         id: UUID = UUID(),
@@ -65,6 +66,4 @@ struct AlertConfig: Codable, Equatable {
     func priceAlerts(on network: HyperliquidNetwork) -> [PriceAlert] {
         priceAlerts.filter { $0.belongs(to: network) }
     }
-
-    var hasAny: Bool { liquidationEnabled || priceAlerts.contains(where: \.isPending) }
 }
