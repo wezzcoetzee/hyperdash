@@ -17,7 +17,7 @@ struct WatchlistView: View {
                     ContentUnavailableView {
                         Label("Watchlist", systemImage: "star")
                     } description: {
-                        Text("Follow Hyperliquid markets without opening a position.")
+                        Text("Follow crypto and stocks without opening a position.")
                     } actions: {
                         Button("Add assets") { adding = true }.buttonStyle(.borderedProminent)
                             .tint(Theme.mint).foregroundStyle(Theme.ocean)
@@ -39,7 +39,7 @@ struct WatchlistView: View {
                         .onMove { store.coins.move(fromOffsets: $0, toOffset: $1) }
                     } header: {
                         HStack {
-                            Text("Perpetuals")
+                            Text("Your order")
                             Spacer()
                             Text("Price / 24h")
                         }.textCase(nil)
@@ -51,7 +51,7 @@ struct WatchlistView: View {
             .tidalScreen()
             .navigationTitle("Watchlist")
             .toolbar {
-                if !store.coins.isEmpty { EditButton() }
+                if !store.coins.isEmpty { ReorderButton() }
                 Button("Add assets", systemImage: "plus") { adding = true }
             }
             .sheet(isPresented: $adding) { MarketPicker(store: store) }
@@ -63,9 +63,18 @@ struct WatchlistView: View {
     }
 }
 
-private let marketNames = ["BTC": "Bitcoin", "ETH": "Ethereum", "SOL": "Solana",
-                           "HYPE": "Hyperliquid", "LINK": "Chainlink", "AVAX": "Avalanche",
-                           "DOGE": "Dogecoin", "BNB": "BNB", "SUI": "Sui", "XRP": "XRP"]
+/// `EditButton` with a clearer label. It drives the list's own edit mode: supplying
+/// a binding from `WatchlistView` makes a dropped row snap back until relaunch.
+private struct ReorderButton: View {
+    @Environment(\.editMode) private var editMode
+
+    var body: some View {
+        let editing = editMode?.wrappedValue.isEditing == true
+        Button(editing ? "Done" : "Reorder") {
+            withAnimation { editMode?.wrappedValue = editing ? .inactive : .active }
+        }
+    }
+}
 
 private struct MarketIcon: View {
     let coin: String
@@ -74,9 +83,12 @@ private struct MarketIcon: View {
         let symbols = ["BTC": "₿", "ETH": "♦", "SOL": "≋", "HYPE": "∿", "LINK": "⬡"]
         let colors: [String: Color] = ["BTC": .orange, "ETH": .indigo, "SOL": .purple,
                                        "HYPE": .teal, "LINK": .blue]
-        Text(symbols[coin] ?? String(coin.prefix(1)))
+        let palette: [Color] = [.green, .blue, .purple, .orange, .pink, .indigo, .teal, .brown]
+        let ticker = Market.ticker(coin)
+        let shade = ticker.unicodeScalars.reduce(0) { $0 + Int($1.value) } % palette.count
+        Text(symbols[coin] ?? String(ticker.prefix(1)))
             .font(.system(.title3, design: .rounded).bold()).foregroundStyle(.white)
-            .frame(width: 30, height: 30).background(colors[coin] ?? .gray, in: Circle())
+            .frame(width: 30, height: 30).background(colors[coin] ?? palette[shade], in: Circle())
             .accessibilityHidden(true)
     }
 }
@@ -86,7 +98,7 @@ private struct MarketPicker: View {
     @EnvironmentObject private var settings: AppSettings
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
-    @State private var markets: Loadable<[String]> = .loading
+    @State private var markets: Loadable<[Market]> = .loading
     @State private var retry = 0
 
     var body: some View {
@@ -97,24 +109,26 @@ private struct MarketPicker: View {
                 case .failed:
                     ChartRetryRow(message: "Couldn’t load markets.") { retry += 1 }
                         .listRowBackground(Theme.surface)
-                case .loaded(let coins):
-                    let matches = coins.filter {
-                        query.isEmpty || $0.localizedCaseInsensitiveContains(query) ||
-                        marketNames[$0]?.localizedCaseInsensitiveContains(query) == true
-                    }
+                case .loaded(let all):
+                    let matches = all.filter { $0.matches(query) }
                     if matches.isEmpty { ContentUnavailableView.search(text: query).listRowBackground(Theme.surface) }
-                    Section("Hyperliquid perpetuals") {
-                        ForEach(matches, id: \.self) { coin in
+                    Section("All markets, by volume") {
+                        ForEach(matches) { market in
+                            let coin = market.coin
                             Button { store.toggle(coin) } label: {
                                 HStack {
                                     MarketIcon(coin: coin)
-                                    Text(coin).bold().foregroundStyle(.primary)
-                                    if let name = marketNames[coin] { Text(name).foregroundStyle(.secondary) }
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(Market.ticker(coin)).bold().foregroundStyle(.primary)
+                                        Text([Market.name(coin), Market.kind(coin)].compactMap { $0 }.joined(separator: " · "))
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }
                                     Spacer()
                                     Image(systemName: store.coins.contains(coin) ? "star.fill" : "star")
                                         .foregroundStyle(Theme.mint)
                                 }
                             }
+                            .tint(.primary)
                             .accessibilityValue(store.coins.contains(coin) ? "Watching" : "Not watching")
                         }
                     }
@@ -128,7 +142,7 @@ private struct MarketPicker: View {
             .toolbar { Button("Done") { dismiss() } }
             .task(id: retry) {
                 markets = .loading
-                do { markets = .loaded(try await settings.session.meta.tradablePerpCoins()) }
+                do { markets = .loaded(try await settings.session.info.markets()) }
                 catch { markets = .failed }
             }
         }
@@ -146,8 +160,8 @@ private struct WatchRow: View {
     var body: some View {
         HStack {
             VStack(alignment: .leading, spacing: 3) {
-                Text(coin).font(.headline)
-                Text(alertCount == 0 ? "Perp" : alertCount == 1 ? "1 alert" : "\(alertCount) alerts")
+                Text(Market.ticker(coin)).font(.headline)
+                Text(alertCount == 0 ? Market.kind(coin) : alertCount == 1 ? "1 alert" : "\(alertCount) alerts")
                     .font(.caption).foregroundStyle(alertCount == 0 ? Color.secondary : Theme.mint)
             }
             .frame(minWidth: 60, alignment: .leading)
@@ -160,7 +174,7 @@ private struct WatchRow: View {
             }
             Spacer(minLength: 4)
             VStack(alignment: .trailing) {
-                if let price = data.liveCoreMids[coin] ?? chart.candles.value?.last?.close {
+                if let price = data.liveMids[coin] ?? chart.candles.value?.last?.close {
                     Text(Format.price(price)).bold()
                     if let open = chart.candles.value?.first?.open, open > 0 {
                         Text(Format.signedPercent((price / open - 1) * 100))

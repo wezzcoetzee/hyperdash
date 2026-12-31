@@ -28,7 +28,7 @@ flowchart LR
     Views -->|"charts, fills, funding"| Info
     Views -->|"submit reviewed trade"| Desk
     Data -->|"poll every 30s"| Info
-    Socket -->|"core mids"| Data
+    Socket -->|"live mids"| Data
     Socket -->|"fixed price targets"| Alerts
     Desk -->|"price and metadata"| Info
     Desk -->|"request key"| Vault
@@ -53,7 +53,7 @@ flowchart LR
 | `TradeDesk` | Turns a trade intent into a plan, then signs and submits it | [TradeDesk.swift](Hyperdash/Trading/TradeDesk.swift) |
 | Vault and Keychain | Hold agent keys and release one for a trade | [Hyperdash/Security](Hyperdash/Security) |
 | Signing | msgpack, EIP-712, secp256k1 and order wire formats | [Hyperdash/Signing](Hyperdash/Signing) |
-| Watchlist | Stores starred core perps and visible SMA/EMA overlays locally per network, independent of wallets | [WatchlistStore](Hyperdash/Store/WatchlistStore.swift) |
+| Watchlist | Stores starred core perps and `xyz` stocks, in the user's order, and visible SMA/EMA overlays locally per network, independent of wallets | [WatchlistStore](Hyperdash/Store/WatchlistStore.swift) |
 | Alert runner | Checks price, moving average and liquidation alerts, posts local notifications | [Hyperdash/Alerts](Hyperdash/Alerts) |
 | Widget extension | Home and lock screen totals, fetched on its own | [HyperdashWidgets](HyperdashWidgets) |
 
@@ -83,7 +83,7 @@ sequenceDiagram
     Sheet->>HL: "refresh the wallet"
 ```
 
-Reading is separate. While the app is active and unlocked, `/info` is polled every 30s and is the source of truth. The WebSocket only reprices cached core-DEX data between polls, because it carries mids and nothing else.
+Reading is separate. While the app is active and unlocked, `/info` is polled every 30s and is the source of truth. The WebSocket only reprices cached core-DEX wallet data and watched markets between polls, because it carries mids and nothing else.
 
 ## Boundaries and constraints
 
@@ -96,7 +96,7 @@ Reading is separate. While the app is active and unlocked, `/info` is polled eve
 
 **Market coverage**
 
-- **Trading, the live feed, coin charts and alerts cover the core DEX only.** Asset ids and coin names are scoped to a DEX. Builder-DEX (HIP-3) positions are shown, but offering an action on one would resolve it against core metadata.
+- **Trading, wallet repricing and liquidation alerts cover the core DEX only.** The watchlist, its charts and price alerts also cover stocks on the `xyz` builder DEX, stored under their full name (`xyz:NVDA`). Asset ids and coin names are scoped to a DEX. Builder-DEX (HIP-3) positions are shown, but offering an action on one would resolve it against core metadata.
 - **Account value depends on the account abstraction.** Under unified account or portfolio margin, spot balances already include perp collateral, so adding perps equity counts it twice. Price wallets through `WalletSnapshot`.
 
 **State**

@@ -90,7 +90,7 @@ final class OrderTicketModel: ObservableObject {
         leverage = min(current ?? 10, asset.maxLeverage)
 
         while !Task.isCancelled {
-            if let live = walletData?.liveCoreMids[asset.midKey], live > 0 {
+            if let live = walletData?.liveMids[asset.midKey], live > 0 {
                 applyMark(live)
                 try? await Task.sleep(for: .seconds(1))
                 continue

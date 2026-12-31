@@ -61,10 +61,10 @@ final class WalletDataStore: ObservableObject {
     /// Wallets whose latest fetch failed, with the reason. Their `data` (if
     /// any) is the last good fetch: shown as last known, never traded on.
     @Published private(set) var failures: [UUID: String] = [:]
-    /// Latest core-DEX mids received from the live WebSocket feed or batch poll,
+    /// Latest mids from the live WebSocket feed (every DEX) or batch poll (core),
     /// kept once here rather than duplicated across every cached wallet.
     private let quotes = MarketQuotes()
-    var liveCoreMids: [String: Double] { quotes.mids }
+    var liveMids: [String: Double] { quotes.mids }
 
     /// Which network `data` belongs to; switching clears the cache so testnet
     /// figures never show under mainnet, and drops responses still in flight.

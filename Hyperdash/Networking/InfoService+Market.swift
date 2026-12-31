@@ -1,7 +1,7 @@
 import Foundation
 
-/// Public market data behind the coin charts. Core-DEX coins only: builder
-/// DEX markets name their coins differently and need a `dex` on every request.
+/// Public market data behind the watchlist and coin charts. Candles take a stock's
+/// full name ("xyz:NVDA"); universe requests need its `dex`.
 extension InfoService {
     func candles(coin: String, range: CandleRange, now: Date = Date()) async throws -> [Candle] {
         try await candles(coin: coin, interval: range.interval, from: now.addingTimeInterval(-range.duration), to: now)
@@ -13,6 +13,21 @@ extension InfoService {
                                       "endTime": Int(to.timeIntervalSince1970 * 1000)]
         let bars = try await client.info(["type": "candleSnapshot", "req": request], as: [Candle].self)
         return bars.sorted { $0.openTime < $1.openTime }
+    }
+
+    /// Core perps and stocks that can still be traded, busiest first.
+    func markets() async throws -> [Market] {
+        async let core = client.info(["type": "metaAndAssetCtxs"], as: MetaAndAssetCtxs.self)
+        async let builder = client.info(["type": "metaAndAssetCtxs", "dex": Market.stockDex], as: MetaAndAssetCtxs.self)
+        async let annotations = client.info(["type": "perpConciseAnnotations"], as: [MarketAnnotation].self)
+
+        // The DEX also lists commodities, FX and indices.
+        let stocks = Dictionary(
+            try await annotations.filter { $0.detail.category == "stocks" }.map { ($0.coin, $0.detail.keywords ?? []) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let listed = try await builder.tradable(keywords: stocks).filter { stocks[$0.coin] != nil }
+        return try await (core.tradable() + listed).sorted { $0.dayVolumeUSD > $1.dayVolumeUSD }
     }
 
     /// `nil` when the coin isn't in the core universe.
