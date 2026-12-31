@@ -37,13 +37,13 @@ struct WatchAlerts: View {
                         Button("Add alert", systemImage: "plus") { adding = true }
                             .labelStyle(.titleAndIcon)
                             .tint(Theme.mint)
+                            .sheet(isPresented: $adding) {
+                                AddPriceAlertView(coins: coins, indicators: store.indicators, interval: interval)
+                            }
                     }
                 }.textCase(nil)
             }
             .listRowBackground(Theme.surface)
-            .sheet(isPresented: $adding) {
-                AddPriceAlertView(coins: coins, indicators: store.indicators, interval: interval)
-            }
         }
     }
 }
