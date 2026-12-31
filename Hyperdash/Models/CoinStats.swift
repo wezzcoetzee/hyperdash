@@ -16,7 +16,10 @@ struct CoinStats: Equatable {
 struct MetaAndAssetCtxs: Decodable {
     private struct Meta: Decodable {
         let universe: [Asset]
-        struct Asset: Decodable { let name: String }
+        struct Asset: Decodable {
+            let name: String
+            let isDelisted: Bool?
+        }
     }
 
     struct Context: Decodable {
@@ -26,17 +29,24 @@ struct MetaAndAssetCtxs: Decodable {
         let markPx: String?
     }
 
-    private let coins: [String]
+    private let universe: [Meta.Asset]
     let contexts: [Context]
 
     init(from decoder: Decoder) throws {
         var container = try decoder.unkeyedContainer()
-        coins = try container.decode(Meta.self).universe.map(\.name)
+        universe = try container.decode(Meta.self).universe
         contexts = try container.decode([Context].self)
     }
 
+    func tradable(keywords: [String: [String]] = [:]) -> [Market] {
+        zip(universe, contexts).filter { $0.0.isDelisted != true }.map { asset, context in
+            Market(coin: asset.name, dayVolumeUSD: (context.dayNtlVlm ?? "").hlDouble,
+                   keywords: keywords[asset.name] ?? [])
+        }
+    }
+
     func stats(for coin: String) -> CoinStats? {
-        guard let index = coins.firstIndex(of: coin), contexts.indices.contains(index) else { return nil }
+        guard let index = universe.firstIndex(where: { $0.name == coin }), contexts.indices.contains(index) else { return nil }
         let context = contexts[index]
         return CoinStats(
             markPrice: (context.markPx ?? "").hlDouble,
@@ -44,5 +54,22 @@ struct MetaAndAssetCtxs: Decodable {
             openInterestCoins: (context.openInterest ?? "").hlDouble,
             dayVolumeUSD: (context.dayNtlVlm ?? "").hlDouble
         )
+    }
+}
+
+/// One `[coin, {category, keywords}]` pair from `perpConciseAnnotations`.
+struct MarketAnnotation: Decodable {
+    struct Detail: Decodable {
+        let category: String?
+        let keywords: [String]?
+    }
+
+    let coin: String
+    let detail: Detail
+
+    init(from decoder: Decoder) throws {
+        var container = try decoder.unkeyedContainer()
+        coin = try container.decode(String.self)
+        detail = try container.decode(Detail.self)
     }
 }

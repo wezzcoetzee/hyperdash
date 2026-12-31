@@ -89,7 +89,11 @@ final class WatchlistTests: XCTestCase {
 
 private actor WatchNotifications: NotificationDelivering {
     private(set) var ids: [String] = []
-    func deliver(id: String, title: String, body: String) async { ids.append(id) }
+    private(set) var titles: [String] = []
+    func deliver(id: String, title: String, body: String) async {
+        ids.append(id)
+        titles.append(title)
+    }
 }
 
 extension WatchlistTests {
@@ -141,5 +145,43 @@ extension WatchlistTests {
         XCTAssertEqual(ids.count, 1)
         XCTAssertEqual(store.config.priceAlerts[0].averageRule?.checkedThrough, Date(timeIntervalSince1970: 10799.999))
         XCTAssertTrue(store.config.priceAlerts[0].isPending)
+    }
+
+    func testMarketsMixTradableStocksWithCryptoByVolume() async throws {
+        let session = HyperliquidSession(network: .mainnet, transport: FixtureTransport(infoFixtures: [
+            "metaAndAssetCtxs": #"""
+            [{"universe": [{"name": "SOL"}, {"name": "OLD", "isDelisted": true}, {"name": "BTC"}]},
+             [{"dayNtlVlm": "10"}, {"dayNtlVlm": "99"}, {"dayNtlVlm": "50"}]]
+            """#,
+            "metaAndAssetCtxs:xyz": #"""
+            [{"universe": [{"name": "xyz:GOLD"}, {"name": "xyz:NVDA"}, {"name": "xyz:SNAP", "isDelisted": true}]},
+             [{"dayNtlVlm": "40"}, {"dayNtlVlm": "30"}, {"dayNtlVlm": "20"}]]
+            """#,
+            "perpConciseAnnotations": #"""
+            [["xyz:GOLD", {"category": "commodities"}], ["xyz:SNAP", {"category": "stocks"}],
+             ["xyz:NVDA", {"category": "stocks", "displayName": "NVDA", "keywords": ["semis"]}]]
+            """#
+        ]))
+        let markets = try await session.info.markets()
+        XCTAssertEqual(markets.map(\.coin), ["BTC", "xyz:NVDA", "SOL"])
+        XCTAssertEqual(markets.filter { $0.matches("semi") }.map(\.coin), ["xyz:NVDA"])
+        XCTAssertTrue(markets.filter { $0.matches("xyz") }.isEmpty)
+    }
+
+    @MainActor
+    func testRunnerPricesStockAlertsFromTheirOwnDex() async {
+        let suite = UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = AlertStore(defaults: defaults)
+        store.addPriceAlert(PriceAlert(coin: "xyz:NVDA", target: 140, direction: .above, isArmed: true))
+        let transport = FixtureTransport(infoFixtures: [
+            "allMids": #"{"BTC": "50000"}"#, "allMids:xyz": #"{"xyz:NVDA": "141"}"#
+        ])
+        let notifications = WatchNotifications()
+        await AlertRunner(session: HyperliquidSession(network: .mainnet, transport: transport),
+                          wallets: [], defaults: defaults, notifier: notifications).run(store: store)
+        let titles = await notifications.titles
+        XCTAssertEqual(titles, ["NVDA price alert"])
     }
 }

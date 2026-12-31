@@ -30,7 +30,11 @@ struct AlertRunner {
         do {
             let now = Date()
             let needsMids = config.liquidationEnabled || pending.contains { $0.averageRule == nil }
-            let marks = needsMids ? try await session.info.allMids() : [:]
+            var marks = needsMids ? try await session.info.allMids() : [:]
+            if pending.contains(where: { $0.averageRule == nil && Market.isStock($0.coin) }),
+               let stocks = try? await session.info.allMids(dex: Market.stockDex) {
+                marks.merge(stocks) { core, _ in core }
+            }
             let candles = await loadCandles(for: pending, now: now)
             var positions: [AlertEvaluator.Position] = []
             if config.liquidationEnabled {

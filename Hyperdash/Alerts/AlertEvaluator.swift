@@ -86,7 +86,7 @@ enum AlertEvaluator {
                 if let hit {
                     if alerts[i].repeats != true { alerts[i].triggeredAt = hit.closeTime }
                     events.append(Event(id: "average-\(alerts[i].id)-\(hit.id.timeIntervalSince1970)",
-                                        title: "\(key.coin) · \(rule.label)",
+                                        title: "\(Market.ticker(key.coin)) · \(rule.label)",
                                         body: "Candle closed at \(Format.price(hit.close))."))
                 }
                 continue
@@ -104,8 +104,8 @@ enum AlertEvaluator {
                 else { alerts[i].triggeredAt = input.now }
                 events.append(Event(
                     id: "price-\(alerts[i].id.uuidString)",
-                    title: "\(alerts[i].coin) price alert",
-                    body: "\(alerts[i].coin) \(alerts[i].direction.crossedLabel) \(Format.price(mark)) "
+                    title: "\(Market.ticker(alerts[i].coin)) price alert",
+                    body: "\(Market.ticker(alerts[i].coin)) \(alerts[i].direction.crossedLabel) \(Format.price(mark)) "
                         + "(target \(Format.price(target)))."
                 ))
             }

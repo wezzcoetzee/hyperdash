@@ -1,6 +1,7 @@
 import Foundation
 
-/// Live core-DEX mids over Hyperliquid's WebSocket `allMids` subscription.
+/// Live mids for every perp DEX over Hyperliquid's WebSocket `allMids` subscription.
+/// Builder-DEX keys carry their DEX ("xyz:NVDA"), so they never clash with core.
 /// App-only: the widget extension polls and never compiles this.
 ///
 /// The stream keeps just the newest raw payload and only decodes when the
@@ -87,7 +88,7 @@ enum MidsFeed {
 
             var delivered = false
             do {
-                try await socket.send(.string(#"{"method":"subscribe","subscription":{"type":"allMids"}}"#))
+                try await socket.send(.string(#"{"method":"subscribe","subscription":{"type":"allMids","dex":"ALL_DEXS"}}"#))
                 while !Task.isCancelled {
                     let message = try await socket.receive()
                     let payload: Data

@@ -8,7 +8,8 @@ A native SwiftUI iOS app for monitoring and trading Hyperliquid wallets.
 - **Orders** shows open orders across wallets, filterable by trading access. Tap through to the wallet to review or cancel; stale snapshots remain read-only.
 - **Monitor** any wallet by public address: total value, perp positions (leverage,
   liquidation price + distance, funding, uPnL), spot balances, open orders.
-- **Watchlist**: star Hyperliquid core perpetuals without a position. Tap a
+- **Watchlist**: star crypto and stock perpetuals without a position, and
+  drag them into your own order. Tap a
   market for line or candle charts and custom SMA/EMA overlays. Set one-time
   or repeating price targets, touches, and crosses. Local alerts can be late
   or missed, especially while iOS suspends the app.

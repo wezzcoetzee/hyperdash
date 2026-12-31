@@ -69,7 +69,7 @@ struct PriceAlertRow: View {
                 .foregroundStyle(alert.isPending ? Theme.mint : Color.secondary)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
-                Text(showCoin ? "\(alert.coin) · \(title)" : title)
+                Text(showCoin ? "\(Market.ticker(alert.coin)) · \(title)" : title)
                     .font(.subheadline.weight(.semibold)).monospacedDigit()
                 Text("\(source) · \(alert.repeats == true ? "Repeats" : "Once")")
                     .font(.caption).foregroundStyle(.secondary)
@@ -133,7 +133,7 @@ struct AddPriceAlertView: View {
                         .listRowBackground(Theme.surface)
                 } else if coins.count > 1 {
                     Picker("Market", selection: $coin) {
-                        ForEach(coins, id: \.self) { Text($0).tag($0) }
+                        ForEach(coins, id: \.self) { Text(Market.ticker($0)).tag($0) }
                     }.onChange(of: coin) { average = choices[0] }
                     .listRowBackground(Theme.surface)
                 }
@@ -167,7 +167,7 @@ struct AddPriceAlertView: View {
                             TextField("$0.00", text: $targetText).keyboardType(.decimalPad)
                                 .multilineTextAlignment(.trailing)
                         }
-                        if let price = data.liveCoreMids[symbol], price > 0 {
+                        if let price = data.liveMids[symbol], price > 0 {
                             let delta = target.map { Format.signedPercent(($0 / price - 1) * 100) }
                             Text("Current price \(Format.price(price)) \(delta ?? "")")
                                 .font(.caption).foregroundStyle(.secondary)
@@ -193,7 +193,7 @@ struct AddPriceAlertView: View {
                 .listRowBackground(Theme.surface)
             }
             .tidalScreen()
-            .navigationTitle(coins.isEmpty ? "New alert" : "\(coin) alert")
+            .navigationTitle(coins.isEmpty ? "New alert" : "\(Market.ticker(coin)) alert")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -221,7 +221,7 @@ struct AddPriceAlertView: View {
         alert.repeats = repeats
         if useAverage {
             alert.averageRule = AverageRule(average: average, interval: interval, condition: condition)
-        } else if let mid = data.liveCoreMids[name] {
+        } else if let mid = data.liveMids[name] {
             alert.isArmed = direction == .above ? mid < alert.target : mid > alert.target
         }
         alerts.addPriceAlert(alert)

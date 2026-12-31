@@ -48,7 +48,7 @@ struct WatchDetailView: View {
             WatchAlerts(coins: [coin], store: store, interval: interval, detail: true)
         }
         .tidalScreen()
-        .navigationTitle("\(coin) perp").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle("\(Market.ticker(coin)) perp").navigationBarTitleDisplayMode(.inline)
         .toolbar {
             Button("Remove from Watchlist", systemImage: "star.fill") {
                 store.toggle(coin)
@@ -92,7 +92,7 @@ struct WatchDetailView: View {
             let candles = Array(bars.suffix(Int(span / interval.seconds)))
             let overlays = lines(bars, count: candles.count)
             if let last = candles.last, let first = candles.first {
-                let price = scrubbed?.close ?? data.liveCoreMids[coin] ?? last.close
+                let price = scrubbed?.close ?? data.liveMids[coin] ?? last.close
                 HStack {
                     Text(Format.price(price)).font(.largeTitle.bold()).monospacedDigit()
                         .lineLimit(1).minimumScaleFactor(0.6)
@@ -159,7 +159,7 @@ private struct IndicatorEditor: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("On \(coin) · \(interval.rawValue) candles") {
+                Section("On \(Market.ticker(coin)) · \(interval.rawValue) candles") {
                     ForEach($indicators) { $indicator in
                         let index = indicators.firstIndex(of: indicator) ?? 0
                         Toggle(isOn: $indicator.visible) {
