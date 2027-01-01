@@ -39,9 +39,8 @@ struct MetaAndAssetCtxs: Decodable {
     }
 
     func tradable(keywords: [String: [String]] = [:]) -> [Market] {
-        zip(universe, contexts).filter { $0.0.isDelisted != true }.map { asset, context in
-            Market(coin: asset.name, dayVolumeUSD: (context.dayNtlVlm ?? "").hlDouble,
-                   keywords: keywords[asset.name] ?? [])
+        zip(universe, contexts).filter { $0.0.isDelisted != true }.map { asset, _ in
+            Market(coin: asset.name, keywords: keywords[asset.name] ?? [])
         }
     }
 

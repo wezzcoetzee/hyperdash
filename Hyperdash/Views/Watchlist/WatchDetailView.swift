@@ -122,7 +122,10 @@ struct WatchDetailView: View {
                             }
                         }
                     }
-                    Button("Indicators", systemImage: "plus") { editing = true }.fixedSize()
+                    Button("Indicators", systemImage: "plus") { editing = true }
+                        // The list's own label style wraps the title into a tall sliver here.
+                        .labelStyle(.titleAndIcon)
+                        .fixedSize()
                 }.font(.subheadline)
                 CoinChart(candles: candles, style: style, overlays: overlays, scrubbed: $scrubbed)
                     .frame(height: 190)

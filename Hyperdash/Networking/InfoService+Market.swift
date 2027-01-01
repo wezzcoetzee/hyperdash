@@ -15,7 +15,7 @@ extension InfoService {
         return bars.sorted { $0.openTime < $1.openTime }
     }
 
-    /// Core perps and stocks that can still be traded, busiest first.
+    /// Core perps and stocks that can still be traded, alphabetical by ticker.
     func markets() async throws -> [Market] {
         async let core = client.info(["type": "metaAndAssetCtxs"], as: MetaAndAssetCtxs.self)
         async let builder = client.info(["type": "metaAndAssetCtxs", "dex": Market.stockDex], as: MetaAndAssetCtxs.self)
@@ -27,7 +27,9 @@ extension InfoService {
             uniquingKeysWith: { first, _ in first }
         )
         let listed = try await builder.tradable(keywords: stocks).filter { stocks[$0.coin] != nil }
-        return try await (core.tradable() + listed).sorted { $0.dayVolumeUSD > $1.dayVolumeUSD }
+        return try await (core.tradable() + listed).sorted {
+            Market.ticker($0.coin).localizedStandardCompare(Market.ticker($1.coin)) == .orderedAscending
+        }
     }
 
     /// `nil` when the coin isn't in the core universe.

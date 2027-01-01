@@ -147,15 +147,15 @@ extension WatchlistTests {
         XCTAssertTrue(store.config.priceAlerts[0].isPending)
     }
 
-    func testMarketsMixTradableStocksWithCryptoByVolume() async throws {
+    func testMarketsMixTradableStocksWithCryptoAlphabeticallyByTicker() async throws {
         let session = HyperliquidSession(network: .mainnet, transport: FixtureTransport(infoFixtures: [
             "metaAndAssetCtxs": #"""
-            [{"universe": [{"name": "SOL"}, {"name": "OLD", "isDelisted": true}, {"name": "BTC"}]},
-             [{"dayNtlVlm": "10"}, {"dayNtlVlm": "99"}, {"dayNtlVlm": "50"}]]
+            [{"universe": [{"name": "SOL"}, {"name": "OLD", "isDelisted": true}, {"name": "BTC"}, {"name": "kPEPE"}]},
+             [{}, {}, {}, {}]]
             """#,
             "metaAndAssetCtxs:xyz": #"""
             [{"universe": [{"name": "xyz:GOLD"}, {"name": "xyz:NVDA"}, {"name": "xyz:SNAP", "isDelisted": true}]},
-             [{"dayNtlVlm": "40"}, {"dayNtlVlm": "30"}, {"dayNtlVlm": "20"}]]
+             [{}, {}, {}]]
             """#,
             "perpConciseAnnotations": #"""
             [["xyz:GOLD", {"category": "commodities"}], ["xyz:SNAP", {"category": "stocks"}],
@@ -163,7 +163,7 @@ extension WatchlistTests {
             """#
         ]))
         let markets = try await session.info.markets()
-        XCTAssertEqual(markets.map(\.coin), ["BTC", "xyz:NVDA", "SOL"])
+        XCTAssertEqual(markets.map(\.coin), ["BTC", "kPEPE", "xyz:NVDA", "SOL"])
         XCTAssertEqual(markets.filter { $0.matches("semi") }.map(\.coin), ["xyz:NVDA"])
         XCTAssertTrue(markets.filter { $0.matches("xyz") }.isEmpty)
     }
