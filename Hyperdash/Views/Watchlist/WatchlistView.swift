@@ -112,7 +112,7 @@ private struct MarketPicker: View {
                 case .loaded(let all):
                     let matches = all.filter { $0.matches(query) }
                     if matches.isEmpty { ContentUnavailableView.search(text: query).listRowBackground(Theme.surface) }
-                    Section("All markets, by volume") {
+                    Section("All markets") {
                         ForEach(matches) { market in
                             let coin = market.coin
                             Button { store.toggle(coin) } label: {

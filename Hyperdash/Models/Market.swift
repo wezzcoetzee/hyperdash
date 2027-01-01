@@ -7,7 +7,6 @@ struct Market: Identifiable, Equatable {
     static let stockDex = "xyz"
 
     let coin: String
-    let dayVolumeUSD: Double
     var keywords: [String] = []
 
     var id: String { coin }
