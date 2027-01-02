@@ -38,9 +38,7 @@ struct DashboardView: View {
                                      isSavedRefreshing: syncState == .savedRefreshing)
                     }
                 }
-                ToolbarItem(placement: .topBarLeading) {
-                    NetworkBadge(network: settings.network)
-                }
+                TestnetToolbarItem(network: settings.network)
                 ToolbarItem(placement: .topBarTrailing) {
                     Button(settings.privacyMode ? "Show balances" : "Hide balances",
                            systemImage: settings.privacyMode ? "eye.slash" : "eye") {
