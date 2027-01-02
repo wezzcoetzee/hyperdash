@@ -45,10 +45,11 @@ struct WatchDetailView: View {
                 .tint(Theme.mint)
             }
             .listRowBackground(Theme.surface)
+            AssetFundingSection(coin: coin)
             WatchAlerts(coins: [coin], store: store, interval: interval, detail: true)
         }
         .tidalScreen()
-        .navigationTitle("\(Market.ticker(coin)) perp").navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(Market.isPerp(coin) ? "\(Market.ticker(coin)) perp" : Market.ticker(coin)).navigationBarTitleDisplayMode(.inline)
         .toolbar {
             Button("Remove from Watchlist", systemImage: "star.fill") {
                 store.toggle(coin)
@@ -94,7 +95,7 @@ struct WatchDetailView: View {
             if let last = candles.last, let first = candles.first {
                 let price = scrubbed?.close ?? data.liveMids[coin] ?? last.close
                 HStack {
-                    Text(Format.price(price)).font(.largeTitle.bold()).monospacedDigit()
+                    Text(Format.price(price, for: coin)).font(.largeTitle.bold()).monospacedDigit()
                         .lineLimit(1).minimumScaleFactor(0.6)
                     Spacer()
                     if let scrubbed {
@@ -103,7 +104,7 @@ struct WatchDetailView: View {
                         VStack(alignment: .trailing) {
                             let change = Format.signedPercent((price / first.open - 1) * 100)
                             Text("\(change) · \(range == .day ? "24h" : range.label)").bold()
-                            Text(Format.signedPrice(price - first.open)).font(.caption)
+                            Text(Format.signedPrice(price - first.open, for: coin)).font(.caption)
                         }.foregroundStyle(Color.directionText(isPositive: price >= first.open))
                     }
                 }
@@ -115,7 +116,7 @@ struct WatchDetailView: View {
                                     VStack(alignment: .leading) {
                                         Text("━ \(line.id)").bold()
                                         if let value = line.values[(scrubbed ?? last).openTime] {
-                                            Text(Format.price(value))
+                                            Text(Format.price(value, for: coin))
                                         } else { Text("Not enough data") }
                                     }.foregroundStyle(line.color)
                                 }
@@ -127,7 +128,7 @@ struct WatchDetailView: View {
                         .labelStyle(.titleAndIcon)
                         .fixedSize()
                 }.font(.subheadline)
-                CoinChart(candles: candles, style: style, overlays: overlays, scrubbed: $scrubbed)
+                CoinChart(candles: candles, style: style, coin: coin, overlays: overlays, scrubbed: $scrubbed)
                     .frame(height: 190)
             } else { Text("No price history yet.") }
         }

@@ -23,4 +23,31 @@ final class FormattingTests: XCTestCase {
         XCTAssertEqual(Format.abbreviatedUSD(4.25), "$4.25")
         XCTAssertEqual(Format.abbreviatedUSD(4), "$4")
     }
+
+    func testPriceFormatsTinyValuesWithSubscriptZeroCount() {
+        XCTAssertEqual(Format.price(0.00000346), "$0.0₅346")
+        XCTAssertEqual(Format.price(0.000003462), "$0.0₅3462")
+        XCTAssertEqual(Format.price(0.0000123), "$0.0₄123")
+        XCTAssertEqual(Format.price(0.0000099999), "$0.0₄100")
+        XCTAssertEqual(Format.price(0.000099999), "$0.000100")
+        XCTAssertEqual(Format.price(0.000346), "$0.000346")
+        XCTAssertEqual(Format.price(0.00346), "$0.00346")
+        XCTAssertEqual(Format.price(0), "$0.00000")
+        XCTAssertEqual(Format.signedPrice(0.00000346), "+$0.0₅346")
+        XCTAssertEqual(Format.signedPrice(-0.00000346), "-$0.0₅346")
+    }
+
+    func testFundingRateFormatsSignedHourlyPercentAndAvoidsNegativeZero() {
+        XCTAssertEqual(Format.fundingRate(0.0000125), "+0.00125%")
+        XCTAssertEqual(Format.fundingRate(-0.000021), "-0.00210%")
+        XCTAssertEqual(Format.fundingRate(0), "0.00000%")
+        XCTAssertEqual(Format.fundingRate(-0.000000001), "0.00000%")
+    }
+
+    func testEditablePricePreservesTinyDecimalsWithoutScientificNotation() {
+        XCTAssertEqual(Format.editablePrice(0.00000346), "0.00000346")
+        XCTAssertEqual(Format.editablePrice(0.00346), "0.00346")
+        XCTAssertEqual(Format.editablePrice(1900), "1900")
+        XCTAssertEqual(Format.editablePrice(47269.5), "47269.5")
+    }
 }

@@ -43,12 +43,12 @@ struct OpenOrderRow: View {
     var body: some View {
         let level = order.protectionLevel
         let price = level?.price ?? order.limitPrice
-        let number: FloatingPointFormatStyle<Double> = .number.precision(.fractionLength(0...8))
+        let ticker = Market.ticker(order.coin)
 
         HStack {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) {
-                    Text(order.coin).font(.headline)
+                    Text(ticker).font(.headline)
                     Text(order.sideLabel)
                         .font(.caption.bold())
                         .foregroundStyle(Color.directionText(isPositive: order.isBuy))
@@ -62,8 +62,8 @@ struct OpenOrderRow: View {
             }
             Spacer(minLength: 4)
             VStack(alignment: .trailing, spacing: 4) {
-                Text("$\(price.formatted(number))").font(.subheadline.weight(.semibold))
-                Text("\(order.size.formatted(number)) \(order.coin)")
+                Text(Format.price(price, for: order.coin)).font(.subheadline.weight(.semibold))
+                Text("\(Format.size(order.size, for: order.coin)) \(ticker)")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

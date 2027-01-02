@@ -24,12 +24,12 @@ enum TradeContext: Identifiable {
 
     var title: String {
         switch self {
-        case .closePosition(let p, _): return "Close \(p.directionLabel) \(p.coin)"
-        case .cancelOrder(let o): return "Cancel \(o.coin) order"
+        case .closePosition(let p, _): return "Close \(p.directionLabel) \(Market.ticker(p.coin))"
+        case .cancelOrder(let o): return "Cancel \(Market.ticker(o.coin)) order"
         case .sellSpot(let b): return "Sell \(b.coin) → USDC"
         case .closeAll: return "Close all positions & orders"
-        case .openPosition(let t): return "\(t.isLong ? "Long" : "Short") \(t.coin)"
-        case .setProtection(let p, _, _, _): return "TP/SL \(p.coin)"
+        case .openPosition(let t): return "\(t.isLong ? "Long" : "Short") \(Market.ticker(t.coin))"
+        case .setProtection(let p, _, _, _): return "TP/SL \(Market.ticker(p.coin))"
         }
     }
 

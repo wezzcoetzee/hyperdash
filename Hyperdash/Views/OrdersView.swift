@@ -36,7 +36,7 @@ struct OrdersView: View {
         }.sorted { lhs, rhs in
             switch sort {
             case .newest: lhs.order.timestamp > rhs.order.timestamp
-            case .asset: lhs.order.coin.localizedStandardCompare(rhs.order.coin) == .orderedAscending
+            case .asset: Market.ticker(lhs.order.coin).localizedStandardCompare(Market.ticker(rhs.order.coin)) == .orderedAscending
             case .wallet: lhs.wallet.name.localizedStandardCompare(rhs.wallet.name) == .orderedAscending
             }
         }

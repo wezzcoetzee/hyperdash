@@ -50,7 +50,7 @@ struct DashboardOverview: View {
                 NavigationLink(value: risk.wallet) {
                     HStack {
                         Image(systemName: "exclamationmark.triangle")
-                        Text("\(risk.wallet.name) · \(risk.position.coin) \(Format.percent(distance)) from liquidation")
+                        Text("\(risk.wallet.name) · \(Market.ticker(risk.position.coin)) \(Format.percent(distance)) from liquidation")
                         Spacer(minLength: 0)
                         Image(systemName: "chevron.right").imageScale(.small)
                     }

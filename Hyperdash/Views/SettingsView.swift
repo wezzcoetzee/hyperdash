@@ -34,6 +34,15 @@ struct SettingsView: View {
                 .listRowBackground(Theme.surface)
 
                 Section {
+                    Toggle("Show funding rates", isOn: $settings.showFundingRates)
+                } header: {
+                    Label("Watchlist", systemImage: "star").foregroundStyle(Theme.mint).textCase(nil)
+                } footer: {
+                    Text("Replaces each perpetual’s subtitle with its signed hourly funding rate and adds the next payment countdown.")
+                }
+                .listRowBackground(Theme.surface)
+
+                Section {
                     Toggle("Require Face ID / passcode", isOn: $settings.biometricLockEnabled)
                     Toggle("Hide balances", isOn: $settings.privacyMode)
                 } header: {

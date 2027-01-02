@@ -32,7 +32,7 @@ struct KeypadEntry: Equatable {
             } else if text == "0" {
                 text = ""
             }
-            guard text.count < 12 else { return }
+            guard text.count < max(12, maxFractionDigits + 4) else { return }
             text += String(d)
         }
     }

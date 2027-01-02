@@ -41,4 +41,24 @@ final class OrderTicketTests: XCTestCase {
         entry.press(.point)
         XCTAssertEqual(entry.text, "0.")
     }
+
+    @MainActor
+    func testThousandTokenPerpLimitPriceConvertsDisplayToRawExchangePrice() {
+        let model = OrderTicketModel(coin: "kPEPE", available: 1000, positions: [])
+        model.isLimit = true
+        model.focus = .price
+        for key: KeypadEntry.Key in [
+            .digit(0), .point, .digit(0), .digit(0), .digit(0), .digit(0), .digit(0),
+            .digit(3), .digit(4), .digit(6)
+        ] {
+            model.press(key)
+        }
+        XCTAssertEqual(model.limitPrice.text, "0.00000346")
+        let ticket = model.ticket(isLong: true)
+        XCTAssertEqual(ticket.coin, "kPEPE")
+        guard case .limit(let rawPrice) = ticket.kind else {
+            return XCTFail("Expected limit order")
+        }
+        XCTAssertEqual(rawPrice, 0.00346, accuracy: 1e-12)
+    }
 }

@@ -62,6 +62,12 @@ final class AppSettings: ObservableObject {
         }
     }
 
+    /// Shows each perpetual's hourly funding rate and a shared next-payment
+    /// countdown in the watchlist. Off by default.
+    @Published var showFundingRates: Bool {
+        didSet { defaults.set(showFundingRates, forKey: Keys.showFundingRates) }
+    }
+
     private let defaults: UserDefaults
     private let shared: UserDefaults
 
@@ -88,6 +94,7 @@ final class AppSettings: ObservableObject {
         static let walletSort = "settings.walletSort"
         static let dashboardOrder = "settings.dashboardOrder"
         static let dashboardHidden = "settings.dashboardHidden"
+        static let showFundingRates = "settings.showFundingRates"
     }
 
     init(defaults: UserDefaults = .standard, shared: UserDefaults = SharedDefaults.store) {
@@ -107,5 +114,6 @@ final class AppSettings: ObservableObject {
             storedOrder: defaults.stringArray(forKey: Keys.dashboardOrder) ?? [],
             storedHidden: defaults.stringArray(forKey: Keys.dashboardHidden) ?? []
         )
+        self.showFundingRates = defaults.bool(forKey: Keys.showFundingRates)
     }
 }

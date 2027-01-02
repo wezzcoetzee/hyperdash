@@ -63,15 +63,15 @@ struct OrderTicketView: View {
                 ToolbarItem(placement: .principal) {
                     Button { pickingCoin = true } label: {
                         HStack(spacing: 4) {
-                            Text(model.coin).font(.headline)
+                            Text(Market.ticker(model.coin)).font(.headline)
                             Image(systemName: "chevron.down").font(.caption.weight(.semibold))
                         }
                     }
                     .tint(.primary)
-                    .accessibilityLabel("Market \(model.coin). Change market")
+                    .accessibilityLabel("Market \(Market.ticker(model.coin)). Change market")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Text(model.mark.map(Format.price) ?? "")
+                    Text(model.mark.map { Format.price($0, for: model.coin) } ?? "")
                         .font(.footnote)
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
@@ -135,7 +135,7 @@ struct OrderTicketView: View {
     }
 
     private var summary: String {
-        let size = model.size.map { "\(Format.number($0, fractionDigits: 4)) \(model.coin)" } ?? "–"
+        let size = model.size.map { "\(Format.size($0, for: model.coin)) \(Market.ticker(model.coin))" } ?? "–"
         return "\(size) · \(model.leverage)x · margin \(Format.usd(model.notional / Double(model.leverage)))"
     }
 
@@ -265,14 +265,17 @@ struct CoinPickerView: View {
     @State private var query = ""
 
     private var filtered: [String] {
-        query.isEmpty ? coins : coins.filter { $0.localizedCaseInsensitiveContains(query) }
+        let list = query.isEmpty ? coins : coins.filter { Market(coin: $0).matches(query) }
+        return list.sorted {
+            Market.ticker($0).localizedStandardCompare(Market.ticker($1)) == .orderedAscending
+        }
     }
 
     var body: some View {
         List(filtered, id: \.self) { coin in
             Button { onSelect(coin) } label: {
                 HStack {
-                    Text(coin).foregroundStyle(.primary)
+                    Text(Market.ticker(coin)).foregroundStyle(.primary)
                     Spacer()
                     if coin == selected { Image(systemName: "checkmark") }
                 }

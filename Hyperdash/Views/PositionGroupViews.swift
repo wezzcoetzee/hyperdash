@@ -38,13 +38,13 @@ struct PositionGroupRow: View {
 
     private var summary: String {
         let wallets = group.walletCount == 1 ? "wallet" : "wallets"
-        return "\(Format.number(group.totalSize, fractionDigits: 4)) · \(group.walletCount) \(wallets)"
+        return "\(Format.size(group.totalSize, for: group.key.coin)) · \(group.walletCount) \(wallets)"
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
-                Text(group.key.coin).font(.headline)
+                Text(Market.ticker(group.key.coin)).font(.headline)
                 if !group.key.dex.isEmpty { DexTag(dex: group.key.dex) }
                 DirectionTag(isLong: group.key.isLong)
                 Spacer(minLength: 8)
@@ -171,7 +171,7 @@ struct PositionGroupDetailView: View {
             }
         }
         .tidalScreen()
-        .navigationTitle(key.coin)
+        .navigationTitle(Market.ticker(key.coin))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if isCore {
@@ -210,7 +210,7 @@ struct PositionGroupDetailView: View {
                     .privacySensitive()
             }
             HStack {
-                Text(Format.number(holding.position.absoluteSize, fractionDigits: 4))
+                Text(Format.size(holding.position.absoluteSize, for: key.coin))
                     .monospacedDigit().foregroundStyle(.secondary)
                     .privacySensitive()
                 Spacer(minLength: 8)
@@ -221,7 +221,7 @@ struct PositionGroupDetailView: View {
                 }
             }
             .font(.caption)
-            if isCore { ProtectionStatusLabel(levels: holding.protection) }
+            if isCore { ProtectionStatusLabel(levels: holding.protection, coin: key.coin) }
         }
     }
 

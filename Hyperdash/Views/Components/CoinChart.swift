@@ -17,15 +17,17 @@ struct CoinChart: View {
     let overlays: [Overlay]
     let candles: [Candle]
     let style: ChartStyle
+    let coin: String
     var yDomain: ClosedRange<Double>?
     var chrome: Chrome = .full
     @Binding var scrubbed: Candle?
 
-    init(candles: [Candle], style: ChartStyle, yDomain: ClosedRange<Double>? = nil,
+    init(candles: [Candle], style: ChartStyle, coin: String = "", yDomain: ClosedRange<Double>? = nil,
          chrome: Chrome = .full, overlays: [Overlay] = [], scrubbed: Binding<Candle?> = .constant(nil)) {
         self.overlays = overlays
         self.candles = candles
         self.style = style
+        self.coin = coin
         self.yDomain = yDomain
         self.chrome = chrome
         _scrubbed = scrubbed
@@ -131,9 +133,9 @@ struct CoinChart: View {
     private func annotations(in frame: Frame) -> some ChartContent {
         if let high = frame.high, let low = frame.low, high.value != low.value {
             ChartMarks.extremeLabel(at: high.date, y: frame.yDomain.clamping(high.value),
-                                    position: .top, text: Format.price(high.value))
+                                    position: .top, text: Format.price(high.value, for: coin))
             ChartMarks.extremeLabel(at: low.date, y: frame.yDomain.clamping(low.value),
-                                    position: .bottom, text: Format.price(low.value))
+                                    position: .bottom, text: Format.price(low.value, for: coin))
         }
         if let scrubbed {
             RuleMark(x: .value("Time", style == .candles ? scrubbed.midTime : scrubbed.openTime))
@@ -172,9 +174,9 @@ struct CoinChart: View {
 
     private var accessibilitySummary: String {
         guard let last = candles.last else { return "No data" }
-        let current = Format.price(last.close)
+        let current = Format.price(last.close, for: coin)
         guard let change = PriceChange(over: candles) else { return current }
-        return "\(current), \(Format.signedPrice(change.absolute)) over the period"
+        return "\(current), \(Format.signedPrice(change.absolute, for: coin)) over the period"
     }
 }
 

@@ -345,8 +345,10 @@ struct WalletDetailView: View {
             if entry.isCore {
                 Divider()
                 HStack {
-                    ProtectionStatusLabel(levels: ProtectionLevels(coin: entry.position.coin,
-                                                                   orders: snapshot.openOrders))
+                    ProtectionStatusLabel(
+                        levels: ProtectionLevels(coin: entry.position.coin, orders: snapshot.openOrders),
+                        coin: entry.position.coin
+                    )
                     Spacer(minLength: 8)
                     if target != nil {
                         Image(systemName: "chevron.right")
