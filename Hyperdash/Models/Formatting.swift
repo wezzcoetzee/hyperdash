@@ -132,7 +132,7 @@ enum Format {
     ]
 
     private static func compactTinyPrice(_ value: Double) -> String? {
-        let scientific = String(format: "%.3e", locale: posixLocale, value)
+        let scientific = String(format: "%.3e", value)
         let parts = scientific.split(separator: "e")
         guard parts.count == 2, let exponent = Int(parts[1]) else { return nil }
         let leadingZeros = -exponent - 1

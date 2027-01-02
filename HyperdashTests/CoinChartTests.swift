@@ -88,10 +88,12 @@ final class CoinChartTests: XCTestCase {
             ]
             """#
         ]))
-        let btc = try XCTUnwrap(try await session.info.coinStats(coin: "BTC"))
+        let btcStats = try await session.info.coinStats(coin: "BTC")
+        let btc = try XCTUnwrap(btcStats)
         XCTAssertNil(btc.hourlyFunding)
 
-        let nvda = try XCTUnwrap(try await session.info.coinStats(coin: "xyz:NVDA"))
+        let nvdaStats = try await session.info.coinStats(coin: "xyz:NVDA")
+        let nvda = try XCTUnwrap(nvdaStats)
         XCTAssertEqual(nvda.hourlyFunding, 0.000005)
         XCTAssertEqual(nvda.markPrice, 140)
     }
