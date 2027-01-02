@@ -13,7 +13,7 @@ struct FundingSummarySection: View {
                 netRow("Net 24h", summary.net24h)
                 netRow("Net \(FundingSummary.windowDays)d", summary.net7d)
                 ForEach(summary.byCoin.indices, id: \.self) { index in
-                    netRow(summary.byCoin[index].coin, summary.byCoin[index].net)
+                    netRow(Market.ticker(summary.byCoin[index].coin), summary.byCoin[index].net)
                         .font(.footnote)
                 }
             }

@@ -194,4 +194,21 @@ final class AlertEvaluatorTests: XCTestCase {
         XCTAssertEqual(AlertPersistence.loadFired(for: .mainnet, from: defaults), ["Main|BTC"])
         XCTAssertTrue(AlertPersistence.loadFired(for: .testnet, from: defaults).isEmpty)
     }
+
+    func testThousandTokenPerpAlertUsesRawTargetAndNormalizedDisplay() {
+        let rawTarget = Market.rawPrice(0.000004, for: "kPEPE")
+        XCTAssertEqual(rawTarget, 0.004, accuracy: 1e-12)
+        let alert = PriceAlert(coin: "kPEPE", target: rawTarget, direction: .above, isArmed: true)
+        XCTAssertEqual(alert.summary, "Rises to $0.0₅400")
+
+        let out = AlertEvaluator.evaluate(.init(
+            marks: ["kPEPE": 0.0041],
+            positions: [],
+            config: config(alerts: [alert]),
+            firedLiquidations: []
+        ))
+        XCTAssertEqual(out.events.count, 1)
+        XCTAssertEqual(out.events[0].title, "PEPE price alert")
+        XCTAssertEqual(out.events[0].body, "PEPE rose to $0.0₅410 (target $0.0₅400).")
+    }
 }

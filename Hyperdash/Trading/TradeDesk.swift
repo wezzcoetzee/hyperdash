@@ -100,25 +100,30 @@ struct TradeDesk {
             asset: asset, isBuy: isBuy, price: price, size: close.size, reduceOnly: true
         )
         let side = position.isLong ? "long" : "short"
+        let ticker = Market.ticker(position.coin)
         let closing = position.isLong ? close.size : -close.size
         let pnl = position.entryPrice.map { Protection.pnl(at: markPrice, entry: $0, signedSize: closing) }
             ?? position.unrealizedPnlValue * close.size / close.positionSize
         return TradePlan(
             rows: [
-                ("Market", position.coin),
-                ("Current position", "\(close.format(close.positionSize)) \(position.coin) \(side)"),
-                ("Close (\(isBuy ? "buy" : "sell"))", "\(close.format(close.size)) \(position.coin)"),
+                ("Market", ticker),
+                ("Current position", "\(Self.closeSizeText(close.positionSize, close: close, coin: position.coin)) \(ticker) \(side)"),
+                ("Close (\(isBuy ? "buy" : "sell"))", "\(Self.closeSizeText(close.size, close: close, coin: position.coin)) \(ticker)"),
                 ("Value", "≈ \(Format.usd(close.size * markPrice))"),
                 ("Remaining if filled", close.closesWholePosition
-                    ? "Position closed" : "\(close.format(close.remaining)) \(position.coin) \(side)"),
-                ("Mark price", Format.price(markPrice)),
-                ("Limit (IOC)", Format.price(price)),
+                    ? "Position closed" : "\(Self.closeSizeText(close.remaining, close: close, coin: position.coin)) \(ticker) \(side)"),
+                ("Mark price", Format.price(markPrice, for: position.coin)),
+                ("Limit (IOC)", Format.price(price, for: position.coin)),
                 ("Est. PnL before fees", Format.signedUSD(pnl))
             ],
             warning: "Reduce-only market (IOC) order with up to \(Self.slippagePct)% slippage. The fill price and amount may vary; any unfilled part is cancelled.",
             action: action,
             close: close
         )
+    }
+
+    private static func closeSizeText(_ raw: Double, close: CloseSize, coin: String) -> String {
+        Market.isThousandTokenPerp(coin) ? Format.size(raw, for: coin) : close.format(raw)
     }
 
     /// Sets leverage, then sends the entry with any TP/SL attached as
@@ -139,11 +144,11 @@ struct TradeDesk {
         case .market:
             let price = TradeActions.aggressivePrice(mark: markPrice, isBuy: isBuy)
             entry = TradeActions.orderEntry(asset: asset, isBuy: isBuy, price: price, size: size, reduceOnly: false)
-            priceRow = ("Limit (IOC)", Format.price(price))
+            priceRow = ("Limit (IOC)", Format.price(price, for: ticket.coin))
         case .limit(let price):
             entry = TradeActions.orderEntry(asset: asset, isBuy: isBuy, price: price, size: size,
                                             reduceOnly: false, kind: .gtc)
-            priceRow = ("Limit (GTC)", Format.price(price))
+            priceRow = ("Limit (GTC)", Format.price(price, for: ticket.coin))
         }
 
         let triggers = [
@@ -154,18 +159,19 @@ struct TradeDesk {
             triggerEntry(asset: asset, closingLong: isBuy, triggerPrice: $0.price, isTakeProfit: $0.isTakeProfit, size: size)
         }
 
+        let ticker = Market.ticker(ticket.coin)
         var rows: [(String, String)] = [
-            ("Market", ticket.coin),
+            ("Market", ticker),
             ("Side", isBuy ? "Long (Buy)" : "Short (Sell)"),
-            ("Size", "\(Format.number(size, fractionDigits: min(asset.szDecimals, 4))) \(ticket.coin)"),
+            ("Size", "\(Format.size(size, for: ticket.coin, defaultFractionDigits: min(asset.szDecimals, 4))) \(ticker)"),
             ("Notional", Format.usd(ticket.notional)),
             ("Leverage", "\(ticket.leverage)x \(ticket.isCross ? "cross" : "isolated")"),
             ("Margin", Format.usd(ticket.margin)),
-            ("Mark price", Format.price(markPrice)),
+            ("Mark price", Format.price(markPrice, for: ticket.coin)),
             priceRow
         ]
         for trigger in triggers {
-            rows.append((trigger.isTakeProfit ? "Take profit" : "Stop loss", Format.price(trigger.price)))
+            rows.append((trigger.isTakeProfit ? "Take profit" : "Stop loss", Format.price(trigger.price, for: ticket.coin)))
         }
 
         return TradePlan(
@@ -205,11 +211,11 @@ struct TradeDesk {
         func describe(_ price: Double?) -> String {
             guard let price, let entry = position.entryPrice else { return "None" }
             let pnl = Protection.pnl(at: price, entry: entry, signedSize: position.size)
-            return "\(Format.price(price))  \(Format.signedUSD(pnl))"
+            return "\(Format.price(price, for: position.coin))  \(Format.signedUSD(pnl))"
         }
         var rows: [(String, String)] = [
-            ("Market", position.coin),
-            ("Position", "\(position.directionLabel) \(Format.number(position.absoluteSize, fractionDigits: 4))"),
+            ("Market", Market.ticker(position.coin)),
+            ("Position", "\(position.directionLabel) \(Format.size(position.absoluteSize, for: position.coin))"),
             ("Take profit", describe(takeProfit)),
             ("Stop loss", describe(stopLoss))
         ]
@@ -243,10 +249,10 @@ struct TradeDesk {
         let action = TradeActions.cancelAction(assetId: assetId, oid: order.oid)
         return TradePlan(
             rows: [
-                ("Market", order.coin),
+                ("Market", Market.ticker(order.coin)),
                 ("Side", order.sideLabel),
-                ("Size", Format.number(order.size, fractionDigits: 4)),
-                ("Limit price", Format.price(order.limitPrice)),
+                ("Size", Format.size(order.size, for: order.coin)),
+                ("Limit price", Format.price(order.limitPrice, for: order.coin)),
                 ("Order ID", String(order.oid))
             ],
             warning: nil,

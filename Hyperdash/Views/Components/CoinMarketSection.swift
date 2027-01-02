@@ -38,6 +38,8 @@ struct CoinMarketSection: View {
         .listRowBackground(Color.clear)
         .listRowSeparator(.hidden)
 
+        AssetFundingSection(coin: coin, prefetchedStats: stats, retryPrefetchedStats: { statsAttempt += 1 })
+
         Section("Stats") { statRows }
     }
 
@@ -55,7 +57,7 @@ struct CoinMarketSection: View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 2) {
                 if let price {
-                    Text(Format.price(price))
+                    Text(Format.price(price, for: coin))
                         .font(.system(.largeTitle, design: .rounded).weight(.bold))
                         .monospacedDigit()
                         .contentTransition(.numericText())
@@ -83,7 +85,7 @@ struct CoinMarketSection: View {
             HStack(spacing: 4) {
                 Image(systemName: change.absolute >= 0 ? "arrow.up.right" : "arrow.down.right")
                     .imageScale(.small)
-                Text(Format.signedPrice(change.absolute)).monospacedDigit()
+                Text(Format.signedPrice(change.absolute, for: coin)).monospacedDigit()
                 if let percent = change.percent {
                     Text("(\(Format.signedPercent(percent, fractionDigits: 2)))").monospacedDigit()
                 }
@@ -113,12 +115,10 @@ struct CoinMarketSection: View {
                 .font(.caption).foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, minHeight: Self.plotHeight)
         case .loaded(let candles):
-            CoinChart(candles: candles, style: style, scrubbed: $scrubbed)
+            CoinChart(candles: candles, style: style, coin: coin, scrubbed: $scrubbed)
                 .frame(height: Self.plotHeight)
         }
     }
-
-    // MARK: Stats
 
     @ViewBuilder
     private var statRows: some View {
@@ -126,11 +126,9 @@ struct CoinMarketSection: View {
         case .failed:
             ChartRetryRow(message: "Couldn't load market stats.") { statsAttempt += 1 }
         case .loading:
-            statRow("Funding / 1h", "+0.0000%").redacted(reason: .placeholder)
             statRow("Open interest", "$0.0B").redacted(reason: .placeholder)
             statRow("24h volume", "$0.0B").redacted(reason: .placeholder)
         case .loaded(let stats):
-            statRow("Funding / 1h", Format.signedPercent(stats.hourlyFunding * 100, fractionDigits: 4))
             statRow("Open interest", Format.abbreviatedUSD(stats.openInterestUSD))
             statRow("24h volume", Format.abbreviatedUSD(stats.dayVolumeUSD))
         }

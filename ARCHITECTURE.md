@@ -55,7 +55,7 @@ flowchart LR
 | `TradeDesk` | Turns a trade intent into a plan, then signs and submits it | [TradeDesk.swift](Hyperdash/Trading/TradeDesk.swift) |
 | Vault and Keychain | Hold agent keys and release one for a trade | [Hyperdash/Security](Hyperdash/Security) |
 | Signing | msgpack, EIP-712, secp256k1 and order wire formats | [Hyperdash/Signing](Hyperdash/Signing) |
-| Watchlist | Stores starred core perps and `xyz` stocks, in the user's order, and visible SMA/EMA overlays locally per network, independent of wallets | [WatchlistStore](Hyperdash/Store/WatchlistStore.swift) |
+| Watchlist | Stores starred core perps and `xyz` stocks, in the user's order, and visible SMA/EMA overlays locally per network, independent of wallets; optional hourly funding rates and asset detail 24H/7D/30D funding history come from `metaAndAssetCtxs` and `fundingHistory` | [WatchlistStore](Hyperdash/Store/WatchlistStore.swift) |
 | Alert runner | Checks price, moving average and liquidation alerts, posts local notifications | [Hyperdash/Alerts](Hyperdash/Alerts) |
 | Widget extension | Home and lock screen totals, fetched on its own | [HyperdashWidgets](HyperdashWidgets) |
 

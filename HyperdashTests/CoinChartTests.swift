@@ -73,4 +73,27 @@ final class CoinChartTests: XCTestCase {
         XCTAssertNil(missing)
     }
 
+    func testStatsPreserveUnavailableFundingAndSupportStocks() async throws {
+        let session = HyperliquidSession(network: .mainnet, transport: FixtureTransport(infoFixtures: [
+            "metaAndAssetCtxs": #"""
+            [
+              {"universe": [{"name": "BTC"}]},
+              [{"openInterest": "10", "dayNtlVlm": "5000", "markPx": "60000"}]
+            ]
+            """#,
+            "metaAndAssetCtxs:xyz": #"""
+            [
+              {"universe": [{"name": "xyz:NVDA"}]},
+              [{"funding": "0.000005", "openInterest": "25", "dayNtlVlm": "100000", "markPx": "140"}]
+            ]
+            """#
+        ]))
+        let btc = try XCTUnwrap(try await session.info.coinStats(coin: "BTC"))
+        XCTAssertNil(btc.hourlyFunding)
+
+        let nvda = try XCTUnwrap(try await session.info.coinStats(coin: "xyz:NVDA"))
+        XCTAssertEqual(nvda.hourlyFunding, 0.000005)
+        XCTAssertEqual(nvda.markPrice, 140)
+    }
+
 }

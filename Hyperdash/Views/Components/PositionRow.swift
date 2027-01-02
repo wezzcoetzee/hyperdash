@@ -14,7 +14,7 @@ struct PositionRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top) {
-                Text(position.coin).font(.headline)
+                Text(Market.ticker(position.coin)).font(.headline)
                 if let dex { DexTag(dex: dex) }
                 DirectionTag(isLong: position.isLong)
                 Text(Format.leverage(Double(position.leverage.value)))
@@ -36,9 +36,9 @@ struct PositionRow: View {
             }
 
             fieldGroup([
-                ("Size", Format.number(position.absoluteSize, fractionDigits: 4)),
-                ("Entry", position.entryPrice.map(Format.price) ?? "—"),
-                ("Mark", markPrice.map(Format.price) ?? "—")
+                ("Size", Format.size(position.absoluteSize, for: position.coin)),
+                ("Entry", position.entryPrice.map { Format.price($0, for: position.coin) } ?? "—"),
+                ("Mark", markPrice.map { Format.price($0, for: position.coin) } ?? "—")
             ])
 
             fieldGroup([
@@ -47,6 +47,7 @@ struct PositionRow: View {
             ])
 
             LiquidationBar(
+                coin: position.coin,
                 liquidationPrice: position.liquidationPrice,
                 distancePct: liqDistance
             )
@@ -83,12 +84,13 @@ struct PositionRow: View {
 /// so only that one takes the caution colour.
 struct ProtectionStatusLabel: View {
     let levels: ProtectionLevels
+    var coin: String = ""
 
     var body: some View {
         HStack(spacing: 12) {
-            Text(levels.takeProfit.map { "TP \(Format.price($0))" } ?? "No take profit")
+            Text(levels.takeProfit.map { "TP \(Format.price($0, for: coin))" } ?? "No take profit")
                 .foregroundStyle(.secondary)
-            Text(levels.stopLoss.map { "SL \(Format.price($0))" } ?? "No stop loss")
+            Text(levels.stopLoss.map { "SL \(Format.price($0, for: coin))" } ?? "No stop loss")
                 .foregroundStyle(levels.stopLoss == nil ? Color.cautionText : .secondary)
         }
         .font(.caption.weight(.medium))
@@ -137,6 +139,7 @@ struct DirectionTag: View {
 }
 
 struct LiquidationBar: View {
+    var coin: String = ""
     let liquidationPrice: Double?
     let distancePct: Double?
 
@@ -155,7 +158,7 @@ struct LiquidationBar: View {
                 .foregroundStyle(tint)
                 .accessibilityHidden(true)
             if let liq = liquidationPrice {
-                Text("Liq. \(Format.price(liq))")
+                Text("Liq. \(Format.price(liq, for: coin))")
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
                     .privacySensitive()

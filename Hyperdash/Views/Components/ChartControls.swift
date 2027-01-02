@@ -7,6 +7,7 @@ protocol ChartRangeOption: Identifiable, Hashable {
 
 extension CandleRange: ChartRangeOption {}
 extension PortfolioPeriod: ChartRangeOption {}
+extension FundingHistoryRange: ChartRangeOption {}
 
 struct ChartRangePicker<Option: ChartRangeOption>: View {
     @Binding var selection: Option

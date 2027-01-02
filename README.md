@@ -9,10 +9,15 @@ A native SwiftUI iOS app for monitoring and trading Hyperliquid wallets.
 - **Monitor** any wallet by public address: total value, perp positions (leverage,
   liquidation price + distance, funding, uPnL), spot balances, open orders.
 - **Watchlist**: star crypto and stock perpetuals without a position, and
-  drag them into your own order. Tap a
-  market for line or candle charts and custom SMA/EMA overlays. Set one-time
-  or repeating price targets, touches, and crosses. Local alerts can be late
-  or missed, especially while iOS suspends the app.
+  drag them into your own order. Optionally enable **Show funding rates** in
+  Settings to display each perpetual's signed hourly funding rate inline with a
+  shared next-payment countdown in the header. Tap a market for line or candle
+  charts, custom SMA/EMA overlays, current funding rate + payer direction +
+  24H/7D/30D funding history with average, and one-time or repeating price
+  targets, touches, and crosses. Verified thousand-token perpetuals (such as
+  `kPEPE`) display normalized per-token names and compact prices (`$0.0₅346`)
+  while preserving canonical exchange IDs and execution. Local alerts can be
+  late or missed, especially while iOS suspends the app.
 - **Trade** with an approved agent (API) wallet key: open market or limit
   positions with leverage and TP/SL, set TP/SL on a position from a price
   ladder, close 25/50/75/100% of a position (the review shows the wallet,

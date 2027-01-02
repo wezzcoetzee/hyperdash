@@ -72,4 +72,69 @@ extension FundingTests {
         XCTAssertEqual(payments.count, InfoService.fundingPageSize + 1)
         XCTAssertEqual(transport.startTimes.last, 1_000 + InfoService.fundingPageSize)
     }
+
+    func testFundingScheduleCountdownHandlesHourAndMinuteBoundaries() {
+        let base = Date(timeIntervalSince1970: 1_700_002_800) // exact UTC hour (3600 * 472223)
+        XCTAssertEqual(FundingSchedule.nextPayment(after: base), base.addingTimeInterval(3600))
+        XCTAssertEqual(FundingSchedule.countdown(from: base), "1h")
+        XCTAssertEqual(FundingSchedule.nextPaymentLabel(from: base.addingTimeInterval(58 * 60)), "Next payment in 2m")
+        XCTAssertEqual(FundingSchedule.countdown(from: base.addingTimeInterval(58 * 60 + 0.002)), "2m")
+        XCTAssertEqual(FundingSchedule.countdown(from: base.addingTimeInterval(59 * 60)), "1m")
+        XCTAssertEqual(FundingSchedule.countdown(from: base.addingTimeInterval(59 * 60 + 30)), "<1m")
+    }
+
+    func testFundingDirectionMatchesPayerSide() {
+        XCTAssertEqual(FundingDirection(hourlyRate: 0.0000125), .longsPay)
+        XCTAssertEqual(FundingDirection(hourlyRate: 0.0000125).label, "Longs pay shorts")
+        XCTAssertEqual(FundingDirection(hourlyRate: -0.000021), .shortsPay)
+        XCTAssertEqual(FundingDirection(hourlyRate: -0.000021).label, "Shorts pay longs")
+        XCTAssertEqual(FundingDirection(hourlyRate: 0), .neutral)
+    }
+
+    func testFundingHistoryPagesPastFiveHundredAndComputesSummary() async throws {
+        let transport = PagedFundingHistoryTransport()
+        let session = HyperliquidSession(network: .mainnet, transport: transport)
+        let start = Date(timeIntervalSince1970: 1_700_000_000)
+        let end = start.addingTimeInterval(Double(InfoService.fundingHistoryPageSize + 2) * 3600)
+        let points = try await session.info.fundingHistory(coin: "BTC", from: start, to: end)
+
+        XCTAssertEqual(points.count, InfoService.fundingHistoryPageSize + 1)
+        XCTAssertEqual(transport.startTimes.count, 2)
+
+        let summary = try XCTUnwrap(FundingHistorySummary(points: [
+            FundingRatePoint(time: start.addingTimeInterval(3600), coin: "BTC", rate: 0.00003, premium: nil),
+            FundingRatePoint(time: start, coin: "BTC", rate: -0.00001, premium: nil),
+            FundingRatePoint(time: start.addingTimeInterval(7200), coin: "BTC", rate: 0.00001, premium: nil)
+        ]))
+        XCTAssertEqual(summary.averageRate, 0.00001, accuracy: 1e-12)
+        XCTAssertEqual(summary.high.rate, 0.00003, accuracy: 1e-12)
+        XCTAssertEqual(summary.low.rate, -0.00001, accuracy: 1e-12)
+        XCTAssertNil(FundingHistorySummary(points: []))
+    }
+
+    func testUnparseableFundingHistoryRateFailsDecoding() {
+        let bad = #"[{"coin":"BTC","fundingRate":"bad","time":1700000000000}]"#
+        XCTAssertThrowsError(try JSONDecoder().decode([FundingRatePoint].self, from: Data(bad.utf8)))
+    }
+}
+
+private final class PagedFundingHistoryTransport: HTTPTransport, @unchecked Sendable {
+    private let lock = NSLock()
+    private var starts: [Int] = []
+    var startTimes: [Int] { lock.withLock { starts } }
+
+    func post(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        let body = try JSONSerialization.jsonObject(with: request.httpBody ?? Data()) as? [String: Any]
+        let start = body?["startTime"] as? Int ?? 0
+        let first = lock.withLock { starts.append(start); return starts.count == 1 }
+        let baseMs = 1_700_000_000_000
+        let times = first
+            ? (0..<InfoService.fundingHistoryPageSize).map { baseMs + $0 * 3_600_000 }
+            : [baseMs + InfoService.fundingHistoryPageSize * 3_600_000]
+        let rows = times.map {
+            #"{"coin":"BTC","fundingRate":"0.0000125","premium":"0.0001","time":\#($0)}"#
+        }
+        let http = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+        return (Data("[\(rows.joined(separator: ","))]".utf8), http)
+    }
 }

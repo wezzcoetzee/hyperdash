@@ -61,9 +61,9 @@ enum AlertEvaluator {
                         events.append(Event(
                             id: "liq-\(key)",
                             title: "Liquidation risk",
-                            body: "\(pos.coin) \(pos.isLong ? "LONG" : "SHORT") on \(pos.walletName) is "
+                            body: "\(Market.ticker(pos.coin)) \(pos.isLong ? "LONG" : "SHORT") on \(pos.walletName) is "
                                 + "\(Format.number(distPct, fractionDigits: 1))% from liquidation "
-                                + "(\(Format.price(liq)))."
+                                + "(\(Format.price(liq, for: pos.coin)))."
                         ))
                     }
                 } else if distPct > threshold + liquidationRearmMarginPct {
@@ -87,7 +87,7 @@ enum AlertEvaluator {
                     if alerts[i].repeats != true { alerts[i].triggeredAt = hit.closeTime }
                     events.append(Event(id: "average-\(alerts[i].id)-\(hit.id.timeIntervalSince1970)",
                                         title: "\(Market.ticker(key.coin)) · \(rule.label)",
-                                        body: "Candle closed at \(Format.price(hit.close))."))
+                                        body: "Candle closed at \(Format.price(hit.close, for: key.coin))."))
                 }
                 continue
             }
@@ -105,8 +105,8 @@ enum AlertEvaluator {
                 events.append(Event(
                     id: "price-\(alerts[i].id.uuidString)",
                     title: "\(Market.ticker(alerts[i].coin)) price alert",
-                    body: "\(Market.ticker(alerts[i].coin)) \(alerts[i].direction.crossedLabel) \(Format.price(mark)) "
-                        + "(target \(Format.price(target)))."
+                    body: "\(Market.ticker(alerts[i].coin)) \(alerts[i].direction.crossedLabel) \(Format.price(mark, for: alerts[i].coin)) "
+                        + "(target \(Format.price(target, for: alerts[i].coin)))."
                 ))
             }
         }

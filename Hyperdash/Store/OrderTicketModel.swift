@@ -7,10 +7,16 @@ final class OrderTicketModel: ObservableObject {
 
     @Published private(set) var coin: String
     @Published var isLimit = false {
-        didSet { if isLimit, limitPrice.value == 0, let mark { limitPrice.set(mark) } }
+        didSet {
+            if isLimit, limitPrice.value == 0, let mark {
+                limitPrice.set(Market.displayPrice(mark, for: coin))
+            }
+        }
     }
     @Published private(set) var amount = KeypadEntry(maxFractionDigits: 2)
-    @Published private(set) var limitPrice = KeypadEntry(maxFractionDigits: 6)
+    /// Held in display units (per-token for thousand-token perps) and converted back
+    /// to raw exchange units when building the `OrderTicket`.
+    @Published private(set) var limitPrice: KeypadEntry
     @Published var focus: Field = .amount
     @Published var leverage = 10
     @Published var takeProfitMove: Double?
@@ -28,6 +34,7 @@ final class OrderTicketModel: ObservableObject {
         self.coin = coin
         self.available = available
         self.positions = positions
+        _limitPrice = Published(initialValue: KeypadEntry(maxFractionDigits: 6 + Market.displayPriceExtraDecimals(for: coin)))
     }
 
     var notional: Double { amount.value }
@@ -36,7 +43,7 @@ final class OrderTicketModel: ObservableObject {
         let existing = positions.first { $0.coin == coin }
         return OrderTicket(
             coin: coin, isLong: isLong,
-            kind: isLimit ? .limit(price: limitPrice.value) : .market,
+            kind: isLimit ? .limit(price: Market.rawPrice(limitPrice.value, for: coin)) : .market,
             notional: notional, leverage: leverage,
             isCross: existing.map { $0.leverage.type != "isolated" } ?? true,
             takeProfitMove: takeProfitMove, stopLossMove: stopLossMove
@@ -46,7 +53,7 @@ final class OrderTicketModel: ObservableObject {
     /// The side doesn't change whether a ticket is sendable, only where its
     /// triggers land, so either side answers this.
     var problem: String? {
-        guard mark != nil else { return "Loading \(coin) price…" }
+        guard mark != nil else { return "Loading \(Market.ticker(coin)) price…" }
         return ticket(isLong: true).problem(available: available, maxLeverage: maxLeverage)
     }
 
@@ -72,7 +79,7 @@ final class OrderTicketModel: ObservableObject {
         guard coin != self.coin else { return }
         self.coin = coin
         mark = nil
-        limitPrice.set(0)
+        limitPrice = KeypadEntry(maxFractionDigits: 6 + Market.displayPriceExtraDecimals(for: coin))
         takeProfitMove = nil
         stopLossMove = nil
     }
@@ -85,7 +92,10 @@ final class OrderTicketModel: ObservableObject {
         if coins.isEmpty { coins = (try? await session.meta.tradablePerpCoins()) ?? [] }
         guard let asset = try? await session.meta.perpAsset(coin: coin), !Task.isCancelled else { return }
         maxLeverage = asset.maxLeverage
-        limitPrice = KeypadEntry(limitPrice.text, maxFractionDigits: max(0, 6 - asset.szDecimals))
+        limitPrice = KeypadEntry(
+            limitPrice.text,
+            maxFractionDigits: max(0, 6 - asset.szDecimals) + Market.displayPriceExtraDecimals(for: coin)
+        )
         let current = positions.first { $0.coin == coin }?.leverage.value
         leverage = min(current ?? 10, asset.maxLeverage)
 
@@ -104,6 +114,8 @@ final class OrderTicketModel: ObservableObject {
 
     private func applyMark(_ price: Double) {
         mark = price
-        if isLimit, limitPrice.value == 0 { limitPrice.set(price) }
+        if isLimit, limitPrice.value == 0 {
+            limitPrice.set(Market.displayPrice(price, for: coin))
+        }
     }
 }

@@ -122,7 +122,9 @@ struct AddPriceAlertView: View {
         return value
     }
 
-    private var symbol: String { coin.trimmingCharacters(in: .whitespaces) }
+    private var symbol: String {
+        coins.isEmpty ? Market.canonicalCoin(for: coin) : coin.trimmingCharacters(in: .whitespaces)
+    }
 
     var body: some View {
         NavigationStack {
@@ -167,9 +169,10 @@ struct AddPriceAlertView: View {
                             TextField("$0.00", text: $targetText).keyboardType(.decimalPad)
                                 .multilineTextAlignment(.trailing)
                         }
-                        if let price = data.liveMids[symbol], price > 0 {
-                            let delta = target.map { Format.signedPercent(($0 / price - 1) * 100) }
-                            Text("Current price \(Format.price(price)) \(delta ?? "")")
+                        if let rawPrice = data.liveMids[symbol], rawPrice > 0 {
+                            let displayPrice = Market.displayPrice(rawPrice, for: symbol)
+                            let delta = target.map { Format.signedPercent(($0 / displayPrice - 1) * 100) }
+                            Text("Current price \(Format.price(displayPrice)) \(delta ?? "")")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }
@@ -216,8 +219,9 @@ struct AddPriceAlertView: View {
     @MainActor private func add() async {
         guard !saving else { return }
         saving = true
-        let name = coins.isEmpty ? symbol.uppercased() : symbol
-        var alert = PriceAlert(coin: name, target: target ?? 0, direction: direction, network: settings.network)
+        let name = symbol
+        let rawTarget = target.map { Market.rawPrice($0, for: name) } ?? 0
+        var alert = PriceAlert(coin: name, target: rawTarget, direction: direction, network: settings.network)
         alert.repeats = repeats
         if useAverage {
             alert.averageRule = AverageRule(average: average, interval: interval, condition: condition)

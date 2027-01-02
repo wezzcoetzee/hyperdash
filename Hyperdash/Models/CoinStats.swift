@@ -2,8 +2,8 @@ import Foundation
 
 struct CoinStats: Equatable {
     let markPrice: Double
-    /// Funding rate per hour as a fraction, so 0.0000125 is 0.00125%.
-    let hourlyFunding: Double
+    /// Funding rate per hour as a fraction, so 0.0000125 is 0.00125%. Nil when unavailable.
+    let hourlyFunding: Double?
     /// Open interest in the coin's own units.
     let openInterestCoins: Double
     let dayVolumeUSD: Double
@@ -44,12 +44,23 @@ struct MetaAndAssetCtxs: Decodable {
         }
     }
 
+    func hourlyFundingRates() -> [String: Double] {
+        var rates: [String: Double] = [:]
+        for (asset, context) in zip(universe, contexts) where asset.isDelisted != true {
+            if let raw = context.funding, let rate = Double(raw), rate.isFinite {
+                rates[asset.name] = rate
+            }
+        }
+        return rates
+    }
+
     func stats(for coin: String) -> CoinStats? {
         guard let index = universe.firstIndex(where: { $0.name == coin }), contexts.indices.contains(index) else { return nil }
         let context = contexts[index]
+        let funding = context.funding.flatMap(Double.init).flatMap { $0.isFinite ? $0 : nil }
         return CoinStats(
             markPrice: (context.markPx ?? "").hlDouble,
-            hourlyFunding: (context.funding ?? "").hlDouble,
+            hourlyFunding: funding,
             openInterestCoins: (context.openInterest ?? "").hlDouble,
             dayVolumeUSD: (context.dayNtlVlm ?? "").hlDouble
         )

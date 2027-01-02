@@ -55,6 +55,7 @@ struct PositionProtectionView: View {
                     ZStack(alignment: .topLeading) {
                         chartBackdrop
                         PriceLadder(
+                            coin: position.coin,
                             scale: scale, mark: mark, entry: position.entryPrice,
                             liquidation: position.liquidationPrice, isLong: position.isLong,
                             takeProfit: $takeProfit, stopLoss: $stopLoss,
@@ -76,7 +77,7 @@ struct PositionProtectionView: View {
             }
             .task(id: chartRequest) { await loadChart() }
             .tidalScreen()
-            .navigationTitle("\(position.coin) \(position.directionLabel)")
+            .navigationTitle("\(Market.ticker(position.coin)) \(position.directionLabel)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -100,7 +101,7 @@ struct PositionProtectionView: View {
                 Button("Cancel", role: .cancel) {}
                 Button("Set", action: commitDraft)
             } message: {
-                Text("Must be \(validSideDescription(editing ?? .takeProfit)) the mark of \(Format.price(mark)).")
+                Text("Must be \(validSideDescription(editing ?? .takeProfit)) the mark of \(Format.price(mark, for: position.coin)).")
             }
         }
         .sheet(item: $confirming, onDismiss: finishIfTraded) { context in
@@ -147,7 +148,7 @@ struct PositionProtectionView: View {
                 .frame(height: PriceLadder.height)
                 .padding(.leading, PriceLadder.axisInset)
         case .loaded(let candles) where !candles.isEmpty:
-            CoinChart(candles: candles, style: chartStyle, yDomain: scale.low...scale.high, chrome: .backdrop)
+            CoinChart(candles: candles, style: chartStyle, coin: position.coin, yDomain: scale.low...scale.high, chrome: .backdrop)
                 .frame(height: PriceLadder.height)
                 .padding(.leading, PriceLadder.axisInset)
                 .opacity(0.45)
@@ -164,12 +165,11 @@ struct PositionProtectionView: View {
             Spacer()
             if let price {
                 Button {
-                    draft = Format.number(price, fractionDigits: price < 100 ? 4 : 1)
-                        .replacingOccurrences(of: ",", with: "")
+                    draft = Format.editablePrice(Market.displayPrice(price, for: position.coin))
                     editing = kind
                 } label: {
                     VStack(alignment: .trailing, spacing: 1) {
-                        Text(Format.price(price)).monospacedDigit().foregroundStyle(.primary)
+                        Text(Format.price(price, for: position.coin)).monospacedDigit().foregroundStyle(.primary)
                             .privacySensitive()
                         if let outcome = outcome(at: price) {
                             Text(outcome.text)
@@ -225,8 +225,11 @@ struct PositionProtectionView: View {
     }
 
     private func commitDraft() {
-        guard let kind = editing, let price = Double(draft.replacingOccurrences(of: ",", with: ".")),
-              Protection.isValid(price, kind: kind, isLong: position.isLong, reference: mark) else { return }
+        guard let kind = editing,
+              let entered = Double(draft.replacingOccurrences(of: ",", with: ".")),
+              entered.isFinite, entered > 0 else { return }
+        let price = Market.rawPrice(entered, for: position.coin)
+        guard Protection.isValid(price, kind: kind, isLong: position.isLong, reference: mark) else { return }
         set(kind, price)
     }
 
@@ -259,6 +262,7 @@ struct PositionProtectionView: View {
 /// The scale stays fixed during a drag and is refit when it ends, so pulling a
 /// handle to the edge widens the range for the next drag.
 struct PriceLadder: View {
+    var coin: String = ""
     let scale: LadderScale
     let mark: Double
     let entry: Double?
@@ -340,7 +344,7 @@ struct PriceLadder: View {
             Rectangle()
                 .stroke(style: StrokeStyle(lineWidth: 1, dash: dashed ? [4, 3] : []))
                 .frame(height: 1)
-            Text(Format.price(price))
+            Text(Format.price(price, for: coin))
                 .font(.caption.monospacedDigit())
                 .privacySensitive()
         }
@@ -366,7 +370,7 @@ struct PriceLadder: View {
             )
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(kind == .takeProfit ? "Take profit" : "Stop loss")
-            .accessibilityValue(Format.price(price))
+            .accessibilityValue(Format.price(price, for: coin))
             .accessibilityAdjustableAction { direction in
                 let step = direction == .increment ? 1.005 : 0.995
                 binding.wrappedValue = clamped(price * step, kind: kind)

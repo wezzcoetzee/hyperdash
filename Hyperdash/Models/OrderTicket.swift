@@ -50,7 +50,7 @@ struct OrderTicket: Equatable {
     func problem(available: Double, maxLeverage: Int) -> String? {
         if case .limit(let price) = kind, price <= 0 { return "Enter a limit price." }
         if notional < Self.minimumNotional { return "Minimum order is \(Format.usd(Self.minimumNotional, fractionDigits: 0))." }
-        if !(1...max(maxLeverage, 1)).contains(leverage) { return "Max leverage for \(coin) is \(maxLeverage)x." }
+        if !(1...max(maxLeverage, 1)).contains(leverage) { return "Max leverage for \(Market.ticker(coin)) is \(maxLeverage)x." }
         if margin > available { return "Needs \(Format.usd(margin)) margin, \(Format.usd(available)) available." }
         return nil
     }

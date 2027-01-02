@@ -221,8 +221,14 @@ private struct CloseReceiptView: View {
     let network: HyperliquidNetwork
     let done: () -> Void
 
-    private var unit: String { position.coin }
+    private var unit: String { Market.ticker(position.coin) }
     private var side: String { position.isLong ? "long" : "short" }
+
+    private func formattedSize(_ raw: Double) -> String {
+        Market.isThousandTokenPerp(position.coin)
+            ? Format.size(raw, for: position.coin)
+            : fill.order.format(raw)
+    }
 
     private var heading: (icon: String, tint: Color, title: String) {
         switch fill.outcome {
@@ -249,10 +255,10 @@ private struct CloseReceiptView: View {
             }
             .listRowBackground(Theme.surface)
             Section {
-                row("Requested", "\(fill.order.format(fill.order.size)) \(unit)")
-                row("Filled", fill.filled.map { "\(fill.order.format($0)) \(unit)" } ?? "Not reported")
+                row("Requested", "\(formattedSize(fill.order.size)) \(unit)")
+                row("Filled", fill.filled.map { "\(formattedSize($0)) \(unit)" } ?? "Not reported")
                 if let price = fill.averagePrice {
-                    row("Avg. fill price", Format.price(price))
+                    row("Avg. fill price", Format.price(price, for: position.coin))
                 }
                 row("Remaining position", remaining)
             }
@@ -278,7 +284,7 @@ private struct CloseReceiptView: View {
 
     private var remaining: String {
         guard let left = fill.remainingPosition else { return "Check the wallet" }
-        return fill.closedPosition ? "Closed" : "\(fill.order.format(left)) \(unit) \(side)"
+        return fill.closedPosition ? "Closed" : "\(formattedSize(left)) \(unit) \(side)"
     }
 
     private var note: String? {

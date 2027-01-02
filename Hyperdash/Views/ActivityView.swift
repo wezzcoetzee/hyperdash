@@ -288,10 +288,10 @@ private struct FillRow: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    Text(fill.coin).font(.headline)
+                    Text(Market.ticker(fill.coin)).font(.headline)
                     if !fill.dir.isEmpty { DirectionTag(label: fill.dir, isPositive: fill.isBuy) }
                 }
-                Text("\(Format.number(fill.size, fractionDigits: 4)) @ \(Format.price(fill.price)) · \(time)")
+                Text("\(Format.size(fill.size, for: fill.coin)) @ \(Format.price(fill.price, for: fill.coin)) · \(time)")
                     .font(.caption)
                     .monospacedDigit()
                     .foregroundStyle(.secondary)

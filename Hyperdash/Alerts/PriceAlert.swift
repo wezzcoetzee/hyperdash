@@ -25,7 +25,7 @@ struct PriceAlert: Identifiable, Codable, Equatable {
     var averageRule: AverageRule?
     var repeats: Bool?
 
-    var summary: String { averageRule?.label ?? "\(direction.label) \(Format.price(target))" }
+    var summary: String { averageRule?.label ?? "\(direction.label) \(Format.price(target, for: coin))" }
 
     init(
         id: UUID = UUID(),

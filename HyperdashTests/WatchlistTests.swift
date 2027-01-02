@@ -163,9 +163,85 @@ extension WatchlistTests {
             """#
         ]))
         let markets = try await session.info.markets()
-        XCTAssertEqual(markets.map(\.coin), ["BTC", "kPEPE", "xyz:NVDA", "SOL"])
+        XCTAssertEqual(markets.map(\.coin), ["BTC", "xyz:NVDA", "kPEPE", "SOL"])
         XCTAssertEqual(markets.filter { $0.matches("semi") }.map(\.coin), ["xyz:NVDA"])
+        XCTAssertEqual(markets.filter { $0.matches("pepe") }.map(\.coin), ["kPEPE"])
+        XCTAssertEqual(markets.filter { $0.matches("kPEPE") }.map(\.coin), ["kPEPE"])
         XCTAssertTrue(markets.filter { $0.matches("xyz") }.isEmpty)
+    }
+
+    func testThousandTokenPerpsNormalizeOnlyVerifiedContractsAndRoundTripUnits() {
+        XCTAssertEqual(Market.ticker("kPEPE"), "PEPE")
+        XCTAssertEqual(Market.name("kPEPE"), "Pepe")
+        XCTAssertEqual(Market.ticker("kBONK"), "BONK")
+        XCTAssertEqual(Market.ticker("kSHIB"), "SHIB")
+        XCTAssertEqual(Format.price(0.00346, for: "kPEPE"), "$0.0₅346")
+        XCTAssertEqual(Market.displaySize(100, for: "kPEPE"), 100_000, accuracy: 1e-9)
+
+        let display = Market.displayPrice(0.00346, for: "kPEPE")
+        XCTAssertEqual(display, 0.00000346, accuracy: 1e-12)
+        XCTAssertEqual(Market.rawPrice(display, for: "kPEPE"), 0.00346, accuracy: 1e-12)
+        let editable = Format.editablePrice(display)
+        XCTAssertEqual(editable, "0.00000346")
+        XCTAssertEqual(Market.rawPrice(Double(editable)!, for: "kPEPE"), 0.00346, accuracy: 1e-12)
+
+        // Unverified k-prefixed symbols and non-perps must not be scaled or stripped.
+        XCTAssertEqual(Market.ticker("KAS"), "KAS")
+        XCTAssertEqual(Market.ticker("kUNKNOWN"), "kUNKNOWN")
+        XCTAssertEqual(Market.unitScale(for: "kUNKNOWN"), 1)
+        XCTAssertEqual(Market.unitScale(for: "PURR/USDC"), 1)
+        XCTAssertEqual(Format.price(0.00346, for: "kUNKNOWN"), "$0.00346")
+
+        XCTAssertEqual(Market.canonicalCoin(for: "pepe"), "kPEPE")
+        XCTAssertEqual(Market.canonicalCoin(for: "KPEPE"), "kPEPE")
+        XCTAssertEqual(Market.canonicalCoin(for: "kas"), "KAS")
+        XCTAssertEqual(Market.canonicalCoin(for: "xyz:nvda"), "xyz:NVDA")
+
+        XCTAssertTrue(Market.isPerp("BTC"))
+        XCTAssertTrue(Market.isPerp("kPEPE"))
+        XCTAssertTrue(Market.isPerp("xyz:NVDA"))
+        XCTAssertFalse(Market.isPerp("PURR/USDC"))
+        XCTAssertFalse(Market.isPerp("@1"))
+    }
+
+    func testShowFundingRatesDefaultsOffAndPersists() {
+        let suite = UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let initial = AppSettings(defaults: defaults, shared: defaults)
+        XCTAssertFalse(initial.showFundingRates)
+
+        initial.showFundingRates = true
+        let reloaded = AppSettings(defaults: defaults, shared: defaults)
+        XCTAssertTrue(reloaded.showFundingRates)
+    }
+
+    func testHourlyFundingRatesCombineCoreAndStocksAndSkipMissingOrNonPerps() async throws {
+        let session = HyperliquidSession(network: .mainnet, transport: FixtureTransport(infoFixtures: [
+            "metaAndAssetCtxs": #"""
+            [
+              {"universe": [{"name": "BTC"}, {"name": "kPEPE"}, {"name": "NOFUND"}, {"name": "OLD", "isDelisted": true}]},
+              [{"funding": "0.0000125"}, {"funding": "-0.000021"}, {}, {"funding": "0.0001"}]
+            ]
+            """#,
+            "metaAndAssetCtxs:xyz": #"""
+            [
+              {"universe": [{"name": "xyz:NVDA"}]},
+              [{"funding": "0.000005"}]
+            ]
+            """#
+        ]))
+
+        let rates = try await session.info.hourlyFundingRates(for: ["BTC", "kPEPE", "xyz:NVDA", "PURR/USDC"])
+        XCTAssertEqual(rates["BTC"] ?? 0, 0.0000125, accuracy: 1e-12)
+        XCTAssertEqual(rates["kPEPE"] ?? 0, -0.000021, accuracy: 1e-12)
+        XCTAssertEqual(rates["xyz:NVDA"] ?? 0, 0.000005, accuracy: 1e-12)
+        XCTAssertNil(rates["NOFUND"])
+        XCTAssertNil(rates["OLD"])
+
+        let spotOnly = try await session.info.hourlyFundingRates(for: ["PURR/USDC", "@1"])
+        XCTAssertTrue(spotOnly.isEmpty)
     }
 
     @MainActor

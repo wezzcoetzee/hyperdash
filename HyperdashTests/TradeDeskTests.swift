@@ -288,6 +288,30 @@ final class TradeDeskTests: XCTestCase {
             XCTFail("Expected an empty TP/SL change to be rejected")
         } catch HyperliquidError.exchange {}
     }
+
+    func testThousandTokenPerpPreservesRawWireExecutionWhileNormalizingReview() async throws {
+        let transport = FixtureTransport(infoFixtures: [
+            "meta": #"{"universe": [{"name": "kPEPE", "szDecimals": 0, "maxLeverage": 10}]}"#,
+            "allMids": #"{"kPEPE": "0.00346"}"#
+        ])
+        let session = HyperliquidSession(network: .testnet, transport: transport)
+        let desk = TradeDesk(session: session, vault: StubVault(key: agentKey), wallet: wallet)
+        let kPepe = AssetInfo(assetId: 0, szDecimals: 0, isSpot: false, midKey: "kPEPE", maxLeverage: 10)
+        let ticket = OrderTicket(coin: "kPEPE", isLong: true, kind: .limit(price: 0.00346), notional: 34.6, leverage: 5)
+
+        let plan = try await desk.prepare(.openPosition(ticket))
+
+        let expectedOrders = TradeActions.ordersAction([
+            TradeActions.orderEntry(asset: kPepe, isBuy: true, price: 0.00346, size: 10_000,
+                                    reduceOnly: false, kind: .gtc)
+        ])
+        XCTAssertEqual(plan.actions[1].encoded(), expectedOrders.encoded())
+
+        let rows = Dictionary(uniqueKeysWithValues: plan.rows)
+        XCTAssertEqual(rows["Market"], "PEPE")
+        XCTAssertEqual(rows["Mark price"], "$0.0₅346")
+        XCTAssertEqual(rows["Limit (GTC)"], "$0.0₅346")
+    }
 }
 
 @MainActor
