@@ -5,7 +5,7 @@ Terms used in code, docs, and conversation. One meaning each; don't drift.
 - **Wallet** — a tracked Hyperliquid account: a name plus a public address. Metadata lives in UserDefaults (optionally mirrored to iCloud KVS); the agent key, if any, lives only in the Keychain.
 - **Agent key** — an API-wallet private key approved to trade (never withdraw) for a Wallet. The app's most sensitive material.
 - **Vault** — the module that releases a Wallet's agent key, and the only path to it at trade time. Enforces the biometric-gate-before-Keychain ordering internally; callers make one call (`signingKey(for:reason:)`) and never sequence Face ID + Keychain themselves.
-- **Environment** — mainnet or testnet (`HyperliquidNetwork`). Selected in Settings; testnet is always visibly badged.
+- **Environment** — mainnet or testnet (`HyperliquidNetwork`). Selected in Settings; testnet is badged on the Dashboard and Wallets tabs, mainnet only on the trade confirmation.
 - **Session** — one resolved Environment: the client bound to its network plus the shared meta cache (`HyperliquidSession`). Anything talking to the API takes a Session; nothing re-derives network → client.
 - **Transport** — the seam between the client and the network (`HTTPTransport`). Two adapters: URLSession in the app, fixtures in tests.
 - **Snapshot** — the read-model of a Wallet at a moment (`WalletSnapshot`): perps state, spot balances, open orders, mids, abstraction. All USD valuation questions are answered by it. `allMids` keys perp marks by coin name and spot mids by `"@<pair index>"`; `MetaService` resolves the same keys for trade pricing.

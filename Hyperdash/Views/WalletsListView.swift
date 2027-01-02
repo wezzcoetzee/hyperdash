@@ -41,9 +41,7 @@ struct WalletsListView: View {
             .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: isPeeking)
             .navigationTitle("Wallets")
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    NetworkBadge(network: settings.network)
-                }
+                TestnetToolbarItem(network: settings.network)
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     if !store.wallets.isEmpty {
                         peekButton
@@ -213,6 +211,23 @@ struct WalletsListView: View {
         } actions: {
             Button("Add Wallet") { showingAdd = true }
                 .buttonStyle(.borderedProminent)
+        }
+    }
+}
+
+/// Plain text because iOS 26 draws its own glass capsule around toolbar items.
+struct TestnetToolbarItem: ToolbarContent {
+    let network: HyperliquidNetwork
+
+    var body: some ToolbarContent {
+        if network == .testnet {
+            ToolbarItem(placement: .topBarLeading) {
+                Text(network.displayName)
+                    .fixedSize()
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.cautionText)
+                    .padding(.horizontal, 8)
+            }
         }
     }
 }

@@ -154,7 +154,7 @@ Sheets (Add Wallet, Trade Confirmation) use the standard iOS sheet presentation 
 - **Style:** Small `{rounded.pill}` (4px) rectangles, colored text over the same color at ~18–25% opacity fill. No border.
 - **Long / Short:** `Gain`/`Loss` text on a matching 18% tint.
 - **Order side (Buy / Sell):** `Gain`/`Loss` `.caption2` bold text.
-- **Network:** A capsule, `Gain` for Mainnet and `Caution` for Testnet, both at a 22% fill, so environment is unmistakable before any trade.
+- **Network:** The Dashboard and Wallets toolbars show `Testnet` as plain `Caution` text, with no fill because iOS 26 adds its own glass capsule, and show nothing on Mainnet. The trade confirmation always names the network in a capsule, `Gain` for Mainnet and `Caution` for Testnet, both at a 22% fill, so environment is unmistakable before any trade.
 
 ### Cards / Containers
 - **Corner Style:** System grouped-list corners (~10px). Cards outside a grouped list, such as those on the dashboard and the portfolio charts, are rounded rectangles using `Theme.surfaceRadius`.
