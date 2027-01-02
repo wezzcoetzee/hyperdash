@@ -244,6 +244,28 @@ struct ExtraAgent: Decodable, Equatable {
     }
 }
 
+/// Deduplicates builder-DEX `allMids` requests across wallets in a single refresh batch.
+actor BuilderMidsBatch {
+    private let info: InfoService
+    private var tasks: [String: Task<[String: Double]?, Never>] = [:]
+
+    init(info: InfoService) {
+        self.info = info
+    }
+
+    func mids(for dex: String) async -> [String: Double]? {
+        if let existing = tasks[dex] {
+            return await existing.value
+        }
+        let info = self.info
+        let task = Task<[String: Double]?, Never> {
+            try? await info.allMids(dex: dex)
+        }
+        tasks[dex] = task
+        return await task.value
+    }
+}
+
 struct InfoService {
     let client: HyperliquidClient
     let meta: MetaService
@@ -332,10 +354,15 @@ struct InfoService {
 
     /// Mids for each named DEX, keyed by DEX name. A DEX whose mids can't be
     /// fetched simply leaves its positions without a mark price.
-    private func builderMids(for dexes: [String]) async -> [String: [String: Double]] {
+    private func builderMids(for dexes: [String], batch: BuilderMidsBatch?) async -> [String: [String: Double]] {
         await withTaskGroup(of: (String, [String: Double]?).self) { group in
             for dex in dexes {
-                group.addTask { (dex, try? await allMids(dex: dex)) }
+                group.addTask {
+                    if let batch {
+                        return (dex, await batch.mids(for: dex))
+                    }
+                    return (dex, try? await allMids(dex: dex))
+                }
             }
             var mids: [String: [String: Double]] = [:]
             for await (dex, dexMids) in group {
@@ -350,20 +377,26 @@ struct InfoService {
         return try await client.info(["type": "frontendOpenOrders", "user": address], as: [OpenOrder].self)
     }
 
-    private func coreMids(prefetched: [String: Double]?) async throws -> [String: Double] {
+    private func coreMids(
+        prefetched: [String: Double]?,
+        task: Task<Result<[String: Double], Error>, Never>?
+    ) async throws -> [String: Double] {
         if let prefetched { return prefetched }
+        if let task { return try await task.value.get() }
         return try await allMids()
     }
 
     func snapshot(
         address: String,
         prefetchedCoreMids: [String: Double]? = nil,
+        coreMidsTask: Task<Result<[String: Double], Error>, Never>? = nil,
+        builderMidsBatch: BuilderMidsBatch? = nil,
         includeOpenOrders: Bool = true
     ) async throws -> WalletSnapshot {
         async let perps = client.info(["type": "clearinghouseState", "user": address], as: PerpsState.self)
         async let spot = client.info(["type": "spotClearinghouseState", "user": address], as: SpotState.self)
         async let orders = openOrders(address: address, included: includeOpenOrders)
-        async let fetchedCoreMids = coreMids(prefetched: prefetchedCoreMids)
+        async let fetchedCoreMids = coreMids(prefetched: prefetchedCoreMids, task: coreMidsTask)
         async let mode = abstraction(address: address)
         async let builders = builderStates(address: address)
 
@@ -378,7 +411,7 @@ struct InfoService {
         let perpsState = try await perps
         // Mids are only worth fetching for DEXs that turned out to hold something.
         let builderPerps = await builders
-        let rawBuilderMids = await builderMids(for: Array(builderPerps.keys))
+        let rawBuilderMids = await builderMids(for: Array(builderPerps.keys), batch: builderMidsBatch)
         let allCoreMids = try await fetchedCoreMids
 
         // Retain only mids for coins and spot pairs this wallet actually holds,

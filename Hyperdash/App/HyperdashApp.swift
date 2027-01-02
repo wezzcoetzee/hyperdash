@@ -18,7 +18,8 @@ struct HyperdashApp: App {
     @StateObject private var alerts: AlertStore
     @StateObject private var expiryStore = AgentKeyExpiryStore()
     @StateObject private var walletData: WalletDataStore
-    @StateObject private var lock = AppLock()
+    @StateObject private var dashboardModel: DashboardViewModel
+    @StateObject private var lock: AppLock
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
@@ -26,13 +27,23 @@ struct HyperdashApp: App {
         let settings = AppSettings()
         let walletStore = WalletStore(iCloudSyncEnabled: settings.iCloudSyncEnabled)
         let walletData = WalletDataStore(cache: DashboardCache())
+        let dashboardModel = DashboardViewModel()
         if !settings.biometricLockEnabled {
             walletData.restore(wallets: walletStore.wallets, network: settings.network)
+            dashboardModel.update(wallets: walletStore.wallets, data: walletData.data)
+        } else {
+            walletData.preload(wallets: walletStore.wallets, network: settings.network)
         }
+        let lock = AppLock(onUnlock: {
+            walletData.restore(wallets: walletStore.wallets, network: settings.network)
+            dashboardModel.update(wallets: walletStore.wallets, data: walletData.data)
+        })
         _settings = StateObject(wrappedValue: settings)
         _walletStore = StateObject(wrappedValue: walletStore)
         _alerts = StateObject(wrappedValue: AlertStore())
         _walletData = StateObject(wrappedValue: walletData)
+        _dashboardModel = StateObject(wrappedValue: dashboardModel)
+        _lock = StateObject(wrappedValue: lock)
 
         // Registration must happen before launch completes. Read wallets/session
         // on the main actor at each wake so the runner always uses current state.
@@ -51,6 +62,7 @@ struct HyperdashApp: App {
                 .environmentObject(alerts)
                 .environmentObject(expiryStore)
                 .environmentObject(walletData)
+                .environmentObject(dashboardModel)
                 .environmentObject(lock)
                 .preferredColorScheme(settings.appearance.colorScheme)
                 .onChange(of: scenePhase) { _, phase in
@@ -60,22 +72,30 @@ struct HyperdashApp: App {
                 .onChange(of: settings.iCloudSyncEnabled) { _, enabled in
                     walletStore.setiCloudSyncEnabled(enabled)
                 }
-                .onChange(of: canSyncLive) { _, active in
-                    if active {
+                .onChange(of: isUnlocked) { _, unlocked in
+                    if unlocked {
                         walletData.restore(wallets: walletStore.wallets, network: settings.network)
+                        dashboardModel.update(wallets: walletStore.wallets, data: walletData.data)
                     }
                 }
                 .onChange(of: settings.network) { _, network in
-                    if canSyncLive {
+                    if isUnlocked {
                         walletData.restore(wallets: walletStore.wallets, network: network)
+                        dashboardModel.update(wallets: walletStore.wallets, data: walletData.data)
                     }
+                }
+                .onReceive(walletData.$data) { data in
+                    dashboardModel.update(wallets: walletStore.wallets, data: data)
                 }
                 .onChange(of: walletStore.wallets) { _, wallets in
                     walletData.syncWallets(wallets)
+                    dashboardModel.update(wallets: wallets, data: walletData.data)
                 }
                 .task(id: autoRefreshKey) { await autoRefresh() }
                 .task(id: autoRefreshKey) {
                     guard canSyncLive else { return }
+                    // Defer the first alert poll so initial wallet fetches get full bandwidth.
+                    try? await Task.sleep(for: .seconds(2))
                     while !Task.isCancelled {
                         await AlertRunner(session: settings.session, wallets: walletStore.wallets).run(store: alerts)
                         try? await Task.sleep(for: .seconds(30))
@@ -90,10 +110,14 @@ struct HyperdashApp: App {
         }
     }
 
-    /// Only poll or open the live WebSocket when active and unlocked so the
-    /// lock screen never burns RAM, network, or battery in the background.
+    private var isUnlocked: Bool {
+        !settings.biometricLockEnabled || lock.isUnlocked
+    }
+
+    /// Start syncing as soon as unlocked (including during the Face ID dismissal
+    /// `.inactive` transition), while never polling in the background or locked.
     private var canSyncLive: Bool {
-        scenePhase == .active && (!settings.biometricLockEnabled || lock.isUnlocked)
+        scenePhase != .background && isUnlocked
     }
 
     /// Restarts the refresh loop when the app activates/unlocks, the network

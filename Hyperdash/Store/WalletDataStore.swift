@@ -89,14 +89,39 @@ final class WalletDataStore: ObservableObject {
     private let quotes = MarketQuotes()
     var liveMids: [String: Double] { quotes.mids }
 
+    private struct PreloadedCache {
+        let network: HyperliquidNetwork
+        let addresses: [UUID: String]
+        let data: [UUID: WalletData]
+    }
+
     /// Which network `data` belongs to; switching clears the cache so testnet
     /// figures never show under mainnet, and drops responses still in flight.
     private var network: HyperliquidNetwork?
     private let cache: DashboardCache?
     private var addresses: [UUID: String]?
+    private var preloaded: PreloadedCache?
+    private var preloadTask: Task<Void, Never>?
 
     init(cache: DashboardCache? = nil) {
         self.cache = cache
+    }
+
+    /// Decodes the disk cache off the main actor while locked, keeping
+    /// `@Published data` empty until `restore` runs on unlock.
+    func preload(wallets: [Wallet], network: HyperliquidNetwork) {
+        guard self.network != network, !wallets.isEmpty, let cache else { return }
+        let expected = normalizedAddresses(for: wallets)
+        if preloaded?.network == network, preloaded?.addresses == expected { return }
+        preloadTask?.cancel()
+        preloadTask = Task.detached(priority: .userInitiated) { [weak self] in
+            let restored = cache.load(for: wallets, network: network)
+            guard !Task.isCancelled else { return }
+            await MainActor.run {
+                guard let self, self.network != network else { return }
+                self.preloaded = PreloadedCache(network: network, addresses: expected, data: restored)
+            }
+        }
     }
 
     var hasData: Bool { !data.isEmpty }
@@ -142,11 +167,13 @@ final class WalletDataStore: ObservableObject {
     /// Drops removed or address-changed wallets from memory and prunes them
     /// from every network's persisted cache.
     func syncWallets(_ wallets: [Wallet]) {
-        var expected: [UUID: String] = [:]
-        for wallet in wallets {
-            expected[wallet.id] = Wallet.normalize(wallet.address)
-        }
+        let expected = normalizedAddresses(for: wallets)
         guard expected != addresses else { return }
+        if preloaded?.addresses != expected {
+            preloaded = nil
+            preloadTask?.cancel()
+            preloadTask = nil
+        }
         if let previous = addresses {
             let changed = Set(previous.keys.filter { previous[$0] != expected[$0] })
             if !changed.isEmpty {
@@ -171,58 +198,71 @@ final class WalletDataStore: ObservableObject {
 
         let requestedAddresses = addresses
         let previous = data
-        // Fetch core-DEX mids once for the entire batch rather than once per wallet.
-        let sharedCoreMids = try? await session.info.allMids()
-        if let sharedCoreMids, session.network == network {
-            quotes.mids.merge(sharedCoreMids) { _, new in new }
+        // Fetch core-DEX mids once concurrently with all wallet requests.
+        let coreMidsTask = Task<Result<[String: Double], Error>, Never> {
+            do { return .success(try await session.info.allMids()) }
+            catch { return .failure(error) }
         }
-        let outcomes = await withTaskGroup(of: (UUID, Result<WalletData, Error>).self) { group in
+        let quotesTask = Task { [weak self] in
+            if case .success(let mids) = await coreMidsTask.value,
+               let self, session.network == self.network {
+                self.quotes.mids.merge(mids) { _, new in new }
+            }
+        }
+        defer {
+            coreMidsTask.cancel()
+            quotesTask.cancel()
+        }
+        let builderMids = BuilderMidsBatch(info: session.info)
+
+        var firstError: Error?
+        var anySucceeded = false
+        await withTaskGroup(of: (UUID, Result<WalletData, Error>).self) { group in
             for wallet in wallets {
+                let prev = previous[wallet.id]
                 group.addTask {
                     (wallet.id, await Self.fetch(
-                        wallet, session: session, previous: previous[wallet.id],
-                        prefetchedCoreMids: sharedCoreMids
+                        wallet, session: session, previous: prev,
+                        coreMidsTask: coreMidsTask, builderMidsBatch: builderMids
                     ))
                 }
             }
-            var acc: [(UUID, Result<WalletData, Error>)] = []
-            for await outcome in group { acc.append(outcome) }
-            return acc
-        }
-        // A cancelled load (scene went inactive, e.g. the Face ID prompt) is not
-        // a failure; the next load picks up where this one left off.
-        guard session.network == network, addresses == requestedAddresses, !Task.isCancelled else { return }
-
-        var next = data
-        var nextFailures = failures
-        var nextSaved = savedIDs
-        var firstError: Error?
-        var anySucceeded = false
-        for (id, outcome) in outcomes {
-            switch outcome {
-            case .success(let fresh):
-                anySucceeded = true
-                // A live fetch always supersedes a disk-restored snapshot even
-                // if the device clock stepped backwards since it was saved.
-                if nextSaved.contains(id) {
-                    next[id] = fresh
-                    nextSaved.remove(id)
-                } else {
-                    next.storeIfNewer(fresh, for: id)
+            for await (id, outcome) in group {
+                // A cancelled load or network switch is not a failure.
+                guard session.network == network, addresses == requestedAddresses, !Task.isCancelled else {
+                    group.cancelAll()
+                    return
                 }
-                nextFailures[id] = nil
-            case .failure(let error):
-                firstError = firstError ?? error
-                nextFailures[id] = error.userMessage
+                switch outcome {
+                case .success(let fresh):
+                    anySucceeded = true
+                    // A live fetch always supersedes a disk-restored snapshot even
+                    // if the device clock stepped backwards since it was saved.
+                    if savedIDs.contains(id) {
+                        data[id] = fresh
+                        savedIDs.remove(id)
+                    } else {
+                        data.storeIfNewer(fresh, for: id)
+                    }
+                    failures[id] = nil
+                    state = .loaded
+                case .failure(let error):
+                    firstError = firstError ?? error
+                    failures[id] = error.userMessage
+                }
             }
         }
-        data = next
-        failures = nextFailures
-        savedIDs = nextSaved
+        guard session.network == network, addresses == requestedAddresses, !Task.isCancelled else { return }
 
         if anySucceeded {
             state = .loaded
-            cache?.save(next, wallets: wallets, network: session.network)
+            if let cache {
+                let snapshotToSave = data
+                let net = session.network
+                await Task.detached(priority: .utility) {
+                    cache.save(snapshotToSave, wallets: wallets, network: net)
+                }.value
+            }
         } else {
             state = .failed((firstError ?? HyperliquidError.invalidResponse).userMessage)
         }
@@ -243,7 +283,12 @@ final class WalletDataStore: ObservableObject {
             }
             failures[wallet.id] = nil
             if failures.isEmpty { state = .loaded }
-            cache?.upsert(fresh, wallet: wallet, network: session.network)
+            if let cache {
+                let net = session.network
+                await Task.detached(priority: .utility) {
+                    cache.upsert(fresh, wallet: wallet, network: net)
+                }.value
+            }
         case .failure(let error):
             // A screen closing mid-fetch cancels it; that says nothing about the wallet.
             if !Task.isCancelled { failures[wallet.id] = error.userMessage }
@@ -281,9 +326,26 @@ final class WalletDataStore: ObservableObject {
         failures = [:]
         quotes.mids = [:]
         state = .idle
-        let restored = cache?.load(for: wallets, network: network) ?? [:]
+        let expected = normalizedAddresses(for: wallets)
+        let restored: [UUID: WalletData]
+        if let ready = preloaded, ready.network == network, ready.addresses == expected {
+            restored = ready.data
+        } else {
+            restored = cache?.load(for: wallets, network: network) ?? [:]
+        }
+        preloaded = nil
+        preloadTask?.cancel()
+        preloadTask = nil
         savedIDs = Set(restored.keys)
         data = restored
+    }
+
+    private func normalizedAddresses(for wallets: [Wallet]) -> [UUID: String] {
+        var expected: [UUID: String] = [:]
+        for wallet in wallets {
+            expected[wallet.id] = Wallet.normalize(wallet.address)
+        }
+        return expected
     }
 
     /// A missing portfolio only blanks the charts, so it falls back to the last
@@ -292,10 +354,13 @@ final class WalletDataStore: ObservableObject {
         _ wallet: Wallet,
         session: HyperliquidSession,
         previous: WalletData?,
-        prefetchedCoreMids: [String: Double]? = nil
+        coreMidsTask: Task<Result<[String: Double], Error>, Never>? = nil,
+        builderMidsBatch: BuilderMidsBatch? = nil
     ) async -> Result<WalletData, Error> {
         async let snapshot = session.info.snapshot(
-            address: wallet.address, prefetchedCoreMids: prefetchedCoreMids
+            address: wallet.address,
+            coreMidsTask: coreMidsTask,
+            builderMidsBatch: builderMidsBatch
         )
         let portfolio = (try? await session.info.portfolio(address: wallet.address))
             ?? previous?.portfolio ?? PortfolioResponse(windows: [:])

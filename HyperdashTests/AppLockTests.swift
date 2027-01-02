@@ -18,4 +18,24 @@ final class AppLockTests: XCTestCase {
         lock.handleScenePhase(.active)
         XCTAssertFalse(lock.isUnlocked)
     }
+
+    func testOnUnlockRunsBeforeIsUnlockedFlipsAndSkipsOnFailure() async {
+        var sawUnlockedInsideCallback: Bool?
+        var lock: AppLock!
+        lock = AppLock(authenticate: { _ in true }, onUnlock: {
+            sawUnlockedInsideCallback = lock.isUnlocked
+        })
+
+        await lock.unlock()
+        XCTAssertEqual(sawUnlockedInsideCallback, false)
+        XCTAssertTrue(lock.isUnlocked)
+
+        var calledOnFailure = false
+        let failing = AppLock(authenticate: { _ in false }, onUnlock: {
+            calledOnFailure = true
+        })
+        await failing.unlock()
+        XCTAssertFalse(calledOnFailure)
+        XCTAssertFalse(failing.isUnlocked)
+    }
 }
