@@ -34,7 +34,8 @@ struct DashboardView: View {
                 ToolbarItem(placement: .principal) {
                     VStack(spacing: 1) {
                         Label("Hyperdash", systemImage: "water.waves").labelStyle(.titleAndIcon).font(.headline)
-                        UpdatedLabel(date: walletData.updatedAt)
+                        UpdatedLabel(date: walletData.updatedAt,
+                                     isSavedRefreshing: syncState == .savedRefreshing)
                     }
                 }
                 ToolbarItem(placement: .topBarLeading) {
@@ -72,6 +73,10 @@ struct DashboardView: View {
 
     private var loading: Bool { walletData.state == .loading }
 
+    private var syncState: DashboardSyncState {
+        walletData.dashboardSyncState(for: store.wallets)
+    }
+
     @ViewBuilder
     private var stats: some View {
         let warnings = expiryStore.expiringSoon
@@ -79,12 +84,17 @@ struct DashboardView: View {
             keyWarnings(warnings)
         }
 
-        // Some wallets loaded and some didn't: say which figures are partial.
-        let issues = SyncIssues(wallets: store.wallets, data: walletData.data, failures: walletData.failures)
-        if let message = issues.message() {
-            StaleNotice(message: message) {
-                await walletData.load(wallets: store.wallets, session: settings.session)
+        switch syncState {
+        case .savedRefreshFailed:
+            SavedBalancesNotice()
+        case .partialFailure(let issues):
+            if let message = issues.message() {
+                StaleNotice(message: message) {
+                    await walletData.load(wallets: store.wallets, session: settings.session)
+                }
             }
+        case .live, .savedRefreshing:
+            EmptyView()
         }
 
         ForEach(settings.dashboardLayout.visible) { section in
@@ -92,11 +102,17 @@ struct DashboardView: View {
         }
     }
 
+    private var showsRowSyncLabels: Bool {
+        if case .partialFailure = syncState { return true }
+        return false
+    }
+
     @ViewBuilder
     private func section(_ section: DashboardSection) -> some View {
         switch section {
         case .summary:
-            DashboardOverview(totals: model.totals, history: model.dayHistory, groups: model.positionGroups)
+            DashboardOverview(totals: model.totals, history: model.dayHistory,
+                              groups: model.positionGroups, showsRowSyncLabels: showsRowSyncLabels)
                 .redacted(reason: loading ? .placeholder : [])
         case .pnlLeaders:
             pnlLeaders

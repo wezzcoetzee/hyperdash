@@ -184,22 +184,34 @@ struct WalletDetailView: View {
                 .font(.subheadline)
             }
         } footer: {
-            UpdatedLabel(date: model.fetchedAt)
+            UpdatedLabel(
+                date: model.fetchedAt,
+                isSavedRefreshing: walletData.isSaved(wallet) && walletData.failures[wallet.id] == nil
+            )
         }
         .listRowBackground(Theme.surface)
     }
 
     @ViewBuilder
     private func content(_ snapshot: WalletSnapshot) -> some View {
-        if isStale {
+        if let message = SyncIssues(wallets: [currentWallet], data: walletData.data,
+                                    failures: walletData.failures).message() {
             Section {
                 StaleNotice(
-                    message: SyncIssues(wallets: [currentWallet], data: walletData.data,
-                                        failures: walletData.failures).message() ?? "",
+                    message: message,
                     detail: canTrade ? "Trading is paused until it refreshes." : nil
                 ) {
                     await model.load(session: settings.session, store: walletData)
                 }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Theme.surface)
+            }
+        } else if walletData.isSaved(wallet) {
+            Section {
+                SavedBalancesNotice(
+                    title: "Showing saved balances",
+                    detail: canTrade ? "Refreshing… Trading is paused until it refreshes." : "Refreshing…"
+                )
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Theme.surface)
             }

@@ -40,3 +40,29 @@ struct StaleNotice: View {
                     in: RoundedRectangle(cornerRadius: Theme.surfaceRadius))
     }
 }
+
+struct SavedBalancesNotice: View {
+    var title = "Showing saved balances"
+    var detail = "Refresh failed. Pull down to retry."
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 10) {
+            Image(systemName: "clock")
+                .font(.body)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.footnote.weight(.semibold))
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .foregroundStyle(.cautionText)
+        .padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.caution.opacity(Theme.badgeFillOpacity),
+                    in: RoundedRectangle(cornerRadius: Theme.surfaceRadius))
+        .accessibilityElement(children: .combine)
+    }
+}

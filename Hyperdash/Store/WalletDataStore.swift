@@ -7,17 +7,30 @@ import Observation
     var mids: [String: Double] = [:]
 }
 
-struct WalletData {
+struct WalletData: Codable {
     let snapshot: WalletSnapshot
     let portfolio: PortfolioResponse
     let fetchedAt: Date
     let dayChange: DayChange?
+
+    private enum CodingKeys: String, CodingKey {
+        case snapshot, portfolio, fetchedAt
+    }
 
     init(snapshot: WalletSnapshot, portfolio: PortfolioResponse, fetchedAt: Date = Date()) {
         self.snapshot = snapshot
         self.portfolio = portfolio
         self.fetchedAt = fetchedAt
         self.dayChange = DayChange(dayPnl: portfolio.pnlSeries(.day), value: snapshot.accountBalanceUSDC)
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.init(
+            snapshot: try c.decode(WalletSnapshot.self, forKey: .snapshot),
+            portfolio: try c.decode(PortfolioResponse.self, forKey: .portfolio),
+            fetchedAt: try c.decode(Date.self, forKey: .fetchedAt)
+        )
     }
 
     var value: Double { snapshot.accountBalanceUSDC }
@@ -33,6 +46,13 @@ struct WalletData {
             snapshot.mark(for: entry).flatMap { entry.position.liquidationDistancePct(markPrice: $0) }
         }.min()
     }
+}
+
+enum DashboardSyncState: Equatable {
+    case live
+    case savedRefreshing
+    case savedRefreshFailed
+    case partialFailure(SyncIssues)
 }
 
 private extension Dictionary where Key == UUID, Value == WalletData {
@@ -61,6 +81,9 @@ final class WalletDataStore: ObservableObject {
     /// Wallets whose latest fetch failed, with the reason. Their `data` (if
     /// any) is the last good fetch: shown as last known, never traded on.
     @Published private(set) var failures: [UUID: String] = [:]
+    /// Wallets whose current `data` came from disk and has not yet refreshed
+    /// live in this session: displayed with saved status, never traded on.
+    @Published private(set) var savedIDs: Set<UUID> = []
     /// Latest mids from the live WebSocket feed (every DEX) or batch poll (core),
     /// kept once here rather than duplicated across every cached wallet.
     private let quotes = MarketQuotes()
@@ -69,27 +92,84 @@ final class WalletDataStore: ObservableObject {
     /// Which network `data` belongs to; switching clears the cache so testnet
     /// figures never show under mainnet, and drops responses still in flight.
     private var network: HyperliquidNetwork?
+    private let cache: DashboardCache?
+    private var addresses: [UUID: String]?
+
+    init(cache: DashboardCache? = nil) {
+        self.cache = cache
+    }
 
     var hasData: Bool { !data.isEmpty }
 
-    func isStale(_ wallet: Wallet) -> Bool { failures[wallet.id] != nil }
+    func isSaved(_ wallet: Wallet) -> Bool { savedIDs.contains(wallet.id) }
+
+    func isStale(_ wallet: Wallet) -> Bool {
+        failures[wallet.id] != nil || savedIDs.contains(wallet.id)
+    }
+
+    var staleIDs: Set<UUID> { Set(failures.keys).union(savedIDs) }
 
     /// The oldest fetch among the cached wallets: how stale the screen could be.
     var updatedAt: Date? { data.values.map(\.fetchedAt).min() }
 
+    func dashboardSyncState(for wallets: [Wallet]) -> DashboardSyncState {
+        let loadedIDs = wallets.map(\.id).filter { data[$0] != nil }
+        guard !loadedIDs.isEmpty else { return .live }
+
+        let issues = SyncIssues(wallets: wallets, data: data, failures: failures)
+        let hasSaved = loadedIDs.contains { savedIDs.contains($0) }
+        let allLoadedAreSaved = loadedIDs.allSatisfy { savedIDs.contains($0) }
+
+        if hasSaved && issues.wallets.isEmpty {
+            return .savedRefreshing
+        }
+        if allLoadedAreSaved && issues.missing.isEmpty && !issues.stale.isEmpty {
+            return .savedRefreshFailed
+        }
+        if !issues.wallets.isEmpty {
+            return .partialFailure(issues)
+        }
+        return .live
+    }
+
+    /// Hydrates saved disk snapshots for `network` when no in-memory state has
+    /// been loaded for that network yet.
+    func restore(wallets: [Wallet], network: HyperliquidNetwork) {
+        syncWallets(wallets)
+        adopt(network, wallets: wallets)
+    }
+
+    /// Drops removed or address-changed wallets from memory and prunes them
+    /// from every network's persisted cache.
+    func syncWallets(_ wallets: [Wallet]) {
+        var expected: [UUID: String] = [:]
+        for wallet in wallets {
+            expected[wallet.id] = Wallet.normalize(wallet.address)
+        }
+        guard expected != addresses else { return }
+        if let previous = addresses {
+            let changed = Set(previous.keys.filter { previous[$0] != expected[$0] })
+            if !changed.isEmpty {
+                data = data.filter { !changed.contains($0.key) }
+                failures = failures.filter { !changed.contains($0.key) }
+                savedIDs.subtract(changed)
+                cache?.prune(keeping: wallets)
+            }
+        }
+        addresses = expected
+    }
+
     /// Fetches every wallet. One wallet failing keeps its previous data (if any)
     /// rather than failing the batch; only an all-wallet failure is reported.
     func load(wallets: [Wallet], session: HyperliquidSession) async {
-        adopt(session.network)
-        let ids = Set(wallets.map(\.id))
-        data = data.filter { ids.contains($0.key) }
-        failures = failures.filter { ids.contains($0.key) }
+        restore(wallets: wallets, network: session.network)
         guard !wallets.isEmpty else {
             state = .loaded
             return
         }
         if data.isEmpty { state = .loading }
 
+        let requestedAddresses = addresses
         let previous = data
         // Fetch core-DEX mids once for the entire batch rather than once per wallet.
         let sharedCoreMids = try? await session.info.allMids()
@@ -111,15 +191,25 @@ final class WalletDataStore: ObservableObject {
         }
         // A cancelled load (scene went inactive, e.g. the Face ID prompt) is not
         // a failure; the next load picks up where this one left off.
-        guard session.network == network, !Task.isCancelled else { return }
+        guard session.network == network, addresses == requestedAddresses, !Task.isCancelled else { return }
 
         var next = data
         var nextFailures = failures
+        var nextSaved = savedIDs
         var firstError: Error?
+        var anySucceeded = false
         for (id, outcome) in outcomes {
             switch outcome {
             case .success(let fresh):
-                next.storeIfNewer(fresh, for: id)
+                anySucceeded = true
+                // A live fetch always supersedes a disk-restored snapshot even
+                // if the device clock stepped backwards since it was saved.
+                if nextSaved.contains(id) {
+                    next[id] = fresh
+                    nextSaved.remove(id)
+                } else {
+                    next.storeIfNewer(fresh, for: id)
+                }
                 nextFailures[id] = nil
             case .failure(let error):
                 firstError = firstError ?? error
@@ -128,22 +218,32 @@ final class WalletDataStore: ObservableObject {
         }
         data = next
         failures = nextFailures
+        savedIDs = nextSaved
 
-        if outcomes.contains(where: { (try? $0.1.get()) != nil }) {
+        if anySucceeded {
             state = .loaded
+            cache?.save(next, wallets: wallets, network: session.network)
         } else {
             state = .failed((firstError ?? HyperliquidError.invalidResponse).userMessage)
         }
     }
 
     func refresh(_ wallet: Wallet, session: HyperliquidSession) async throws {
-        adopt(session.network)
+        adopt(session.network, wallets: [wallet])
         let outcome = await Self.fetch(wallet, session: session, previous: data[wallet.id])
-        guard session.network == network else { return }
+        guard session.network == network, !Task.isCancelled,
+              addresses == nil || addresses?[wallet.id] == Wallet.normalize(wallet.address) else { return }
         switch outcome {
         case .success(let fresh):
-            data.storeIfNewer(fresh, for: wallet.id)
+            if savedIDs.contains(wallet.id) {
+                data[wallet.id] = fresh
+                savedIDs.remove(wallet.id)
+            } else {
+                data.storeIfNewer(fresh, for: wallet.id)
+            }
             failures[wallet.id] = nil
+            if failures.isEmpty { state = .loaded }
+            cache?.upsert(fresh, wallet: wallet, network: session.network)
         case .failure(let error):
             // A screen closing mid-fetch cancels it; that says nothing about the wallet.
             if !Task.isCancelled { failures[wallet.id] = error.userMessage }
@@ -151,10 +251,9 @@ final class WalletDataStore: ObservableObject {
         }
     }
 
-    /// Reprices every cached snapshot from a live core-DEX mids update. Keeps
-    /// each `fetchedAt`: the data is no fresher, only its prices are. Mids from
-    /// another network (a socket outliving a network switch) are dropped, and
-    /// wallets with no changed held coins are left untouched.
+    /// Reprices every live cached snapshot from a core-DEX mids update. Keeps
+    /// each `fetchedAt`: the data is no fresher, only its prices are. Saved
+    /// disk snapshots are left untouched until a live fetch confirms them.
     func apply(coreMids: [String: Double], network: HyperliquidNetwork) {
         guard network == self.network else { return }
         quotes.mids.merge(coreMids) { _, new in new }
@@ -162,7 +261,7 @@ final class WalletDataStore: ObservableObject {
 
         var next = data
         var anyChanged = false
-        for (id, current) in data {
+        for (id, current) in data where !savedIDs.contains(id) {
             if let repriced = current.snapshot.repricedIfChanged(coreMids: coreMids) {
                 next[id] = WalletData(
                     snapshot: repriced,
@@ -176,13 +275,15 @@ final class WalletDataStore: ObservableObject {
         }
     }
 
-    private func adopt(_ network: HyperliquidNetwork) {
+    private func adopt(_ network: HyperliquidNetwork, wallets: [Wallet]) {
         guard network != self.network else { return }
         self.network = network
-        data = [:]
         failures = [:]
         quotes.mids = [:]
         state = .idle
+        let restored = cache?.load(for: wallets, network: network) ?? [:]
+        savedIDs = Set(restored.keys)
+        data = restored
     }
 
     /// A missing portfolio only blanks the charts, so it falls back to the last

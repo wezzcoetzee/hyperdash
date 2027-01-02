@@ -1,6 +1,6 @@
 import Foundation
 
-struct SpotState: Decodable {
+struct SpotState: Codable {
     let balances: [SpotBalance]
 
     var nonZeroBalances: [SpotBalance] {
@@ -8,7 +8,7 @@ struct SpotState: Decodable {
     }
 }
 
-struct SpotBalance: Decodable, Identifiable {
+struct SpotBalance: Codable, Identifiable {
     let coin: String
     let token: Int
     let total: String

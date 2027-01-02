@@ -17,7 +17,7 @@ struct HyperdashApp: App {
     @StateObject private var settings: AppSettings
     @StateObject private var alerts: AlertStore
     @StateObject private var expiryStore = AgentKeyExpiryStore()
-    @StateObject private var walletData = WalletDataStore()
+    @StateObject private var walletData: WalletDataStore
     @StateObject private var lock = AppLock()
     @Environment(\.scenePhase) private var scenePhase
 
@@ -25,9 +25,14 @@ struct HyperdashApp: App {
         UNUserNotificationCenter.current().delegate = AlertPresenter.shared
         let settings = AppSettings()
         let walletStore = WalletStore(iCloudSyncEnabled: settings.iCloudSyncEnabled)
+        let walletData = WalletDataStore(cache: DashboardCache())
+        if !settings.biometricLockEnabled {
+            walletData.restore(wallets: walletStore.wallets, network: settings.network)
+        }
         _settings = StateObject(wrappedValue: settings)
         _walletStore = StateObject(wrappedValue: walletStore)
         _alerts = StateObject(wrappedValue: AlertStore())
+        _walletData = StateObject(wrappedValue: walletData)
 
         // Registration must happen before launch completes. Read wallets/session
         // on the main actor at each wake so the runner always uses current state.
@@ -54,6 +59,19 @@ struct HyperdashApp: App {
                 }
                 .onChange(of: settings.iCloudSyncEnabled) { _, enabled in
                     walletStore.setiCloudSyncEnabled(enabled)
+                }
+                .onChange(of: canSyncLive) { _, active in
+                    if active {
+                        walletData.restore(wallets: walletStore.wallets, network: settings.network)
+                    }
+                }
+                .onChange(of: settings.network) { _, network in
+                    if canSyncLive {
+                        walletData.restore(wallets: walletStore.wallets, network: network)
+                    }
+                }
+                .onChange(of: walletStore.wallets) { _, wallets in
+                    walletData.syncWallets(wallets)
                 }
                 .task(id: autoRefreshKey) { await autoRefresh() }
                 .task(id: autoRefreshKey) {

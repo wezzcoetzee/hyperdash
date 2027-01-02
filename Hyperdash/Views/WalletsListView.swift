@@ -34,7 +34,7 @@ struct WalletsListView: View {
             .overlay {
                 if isPeeking {
                     WalletPeekOverlay(wallets: store.wallets, data: walletData.data,
-                                      staleIDs: Set(walletData.failures.keys))
+                                      staleIDs: walletData.staleIDs)
                         .transition(.opacity)
                 }
             }
@@ -185,7 +185,10 @@ struct WalletsListView: View {
                     if access == .watch {
                         Text("Watch-only wallets count toward your portfolio, not your trading balance.")
                     }
-                    UpdatedLabel(date: walletData.updatedAt)
+                    UpdatedLabel(
+                        date: walletData.updatedAt,
+                        isSavedRefreshing: walletData.dashboardSyncState(for: store.wallets) == .savedRefreshing
+                    )
                 }
             }
         }
