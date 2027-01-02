@@ -11,7 +11,7 @@ import Foundation
 /// The endpoint has returned both a bare string and an object wrapper across API
 /// revisions, so decoding accepts either shape and treats anything unrecognised
 /// as `.standard`.
-enum AccountAbstraction: String, Decodable, Equatable {
+enum AccountAbstraction: String, Codable, Equatable {
     case standard
     case unifiedAccount
     case portfolioMargin
@@ -30,6 +30,11 @@ enum AccountAbstraction: String, Decodable, Equatable {
         } else {
             self = .standard
         }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
     }
 
     private static let modeKeys = ["type", "mode", "abstraction", "userAbstraction"]

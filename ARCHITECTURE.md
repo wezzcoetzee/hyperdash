@@ -11,6 +11,7 @@ flowchart LR
     subgraph device["iPhone"]
         Views["Views and view models"]
         Data["WalletDataStore"]
+        Saved[("Local wallet cache")]
         Desk["TradeDesk"]
         Vault["Vault"]
         Alerts["Alert runner"]
@@ -28,6 +29,7 @@ flowchart LR
     Views -->|"charts, fills, funding"| Info
     Views -->|"submit reviewed trade"| Desk
     Data -->|"poll every 30s"| Info
+    Data <-->|"restore and save snapshots"| Saved
     Socket -->|"live mids"| Data
     Socket -->|"fixed price targets"| Alerts
     Desk -->|"price and metadata"| Info
@@ -82,6 +84,8 @@ sequenceDiagram
     Desk-->>Sheet: "TradeReceipt"
     Sheet->>HL: "refresh the wallet"
 ```
+
+On reopen, the dashboard can show saved figures while the first poll runs. The timestamp reflects the oldest fetch, not the time the app reopened. A failed refresh keeps those figures visible with a retry notice. Restored balances are for display only until refreshed.
 
 Reading is separate. While the app is active and unlocked, `/info` is polled every 30s and is the source of truth. The WebSocket only reprices cached core-DEX wallet data and watched markets between polls, because it carries mids and nothing else.
 

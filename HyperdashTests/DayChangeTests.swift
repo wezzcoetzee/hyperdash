@@ -43,10 +43,26 @@ final class DayChangeTests: XCTestCase {
     }
 
     func testUpdatedLabelText() {
-        let now = Date(timeIntervalSince1970: 10_000)
+        let now = Date(timeIntervalSince1970: 100_000)
         XCTAssertEqual(UpdatedLabel.text(since: now.addingTimeInterval(-3), now: now), "Updated just now")
         XCTAssertEqual(UpdatedLabel.text(since: now.addingTimeInterval(-42), now: now), "Updated 42s ago")
         XCTAssertEqual(UpdatedLabel.text(since: now.addingTimeInterval(-185), now: now), "Updated 3m ago")
+        XCTAssertEqual(UpdatedLabel.text(since: now.addingTimeInterval(-720), now: now), "Updated 12m ago")
         XCTAssertEqual(UpdatedLabel.text(since: now.addingTimeInterval(-7300), now: now), "Updated 2h ago")
+        XCTAssertEqual(UpdatedLabel.text(since: now.addingTimeInterval(-172_800), now: now), "Updated 2d ago")
+    }
+
+    func testSavedRefreshingLabelText() {
+        let now = Date(timeIntervalSince1970: 100_000)
+        XCTAssertEqual(UpdatedLabel.savedRefreshingText(since: now.addingTimeInterval(-3), now: now),
+                       "Saved · Refreshing…")
+        XCTAssertEqual(UpdatedLabel.savedRefreshingText(since: now.addingTimeInterval(-42), now: now),
+                       "42s old · Refreshing…")
+        XCTAssertEqual(UpdatedLabel.savedRefreshingText(since: now.addingTimeInterval(-720), now: now),
+                       "12m old · Refreshing…")
+        XCTAssertEqual(UpdatedLabel.savedRefreshingText(since: now.addingTimeInterval(-7300), now: now),
+                       "2h old · Refreshing…")
+        XCTAssertEqual(UpdatedLabel.savedRefreshingText(since: now.addingTimeInterval(-172_800), now: now),
+                       "2d old · Refreshing…")
     }
 }

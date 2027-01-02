@@ -1,6 +1,6 @@
 import Foundation
 
-struct OpenOrder: Decodable, Identifiable {
+struct OpenOrder: Codable, Identifiable {
     let coin: String
     let side: String
     let limitPx: String

@@ -10,6 +10,7 @@ struct DashboardOverview: View {
     let totals: DashboardViewModel.Totals
     let history: [PortfolioPoint]
     let groups: [PositionGroup]
+    var showsRowSyncLabels = true
 
     private enum Ranking: String, CaseIterable {
         case impact = "24h impact"
@@ -131,7 +132,7 @@ struct DashboardOverview: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(wallet.name).font(.headline).lineLimit(1)
                 Text(data.map { Format.usd($0.value) } ?? "—").font(.caption).foregroundStyle(.secondary).privacySensitive()
-                if cache.isStale(wallet) { WalletSyncLabel(hasData: data != nil) }
+                if showsRowSyncLabels, cache.isStale(wallet) { WalletSyncLabel(hasData: data != nil) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if !settings.privacyMode, !typeSize.isAccessibilitySize, let data, change != nil {

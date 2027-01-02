@@ -116,29 +116,44 @@ struct DayChangeText: View {
     }
 }
 
-/// "Updated 12s ago", ticking at a coarse cadence so it never animates or
-/// repaints faster than the figure can change.
+/// "Updated 12s ago" (or "12m old · Refreshing…" while showing saved data),
+/// ticking at a coarse cadence so it never animates or repaints faster than
+/// the figure can change.
 struct UpdatedLabel: View {
     let date: Date?
+    var isSavedRefreshing = false
 
     var body: some View {
         if let date {
             TimelineView(.periodic(from: .now, by: 10)) { context in
-                Text(Self.text(since: date, now: context.date))
+                Text(isSavedRefreshing
+                     ? Self.savedRefreshingText(since: date, now: context.date)
+                     : Self.text(since: date, now: context.date))
                     .font(.caption)
                     .monospacedDigit()
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(isSavedRefreshing ? Color.cautionText : .secondary)
             }
         }
     }
 
     static func text(since date: Date, now: Date) -> String {
+        guard let age = ageText(since: date, now: now) else { return "Updated just now" }
+        return "Updated \(age) ago"
+    }
+
+    static func savedRefreshingText(since date: Date, now: Date) -> String {
+        guard let age = ageText(since: date, now: now) else { return "Saved · Refreshing…" }
+        return "\(age) old · Refreshing…"
+    }
+
+    private static func ageText(since date: Date, now: Date) -> String? {
         let seconds = max(Int(now.timeIntervalSince(date)), 0)
         switch seconds {
-        case ..<10: return "Updated just now"
-        case ..<60: return "Updated \(seconds)s ago"
-        case ..<3600: return "Updated \(seconds / 60)m ago"
-        default: return "Updated \(seconds / 3600)h ago"
+        case ..<10: return nil
+        case ..<60: return "\(seconds)s"
+        case ..<3600: return "\(seconds / 60)m"
+        case ..<86_400: return "\(seconds / 3600)h"
+        default: return "\(seconds / 86_400)d"
         }
     }
 }

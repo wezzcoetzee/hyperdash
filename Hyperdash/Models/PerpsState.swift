@@ -1,6 +1,6 @@
 import Foundation
 
-struct PerpsState: Decodable {
+struct PerpsState: Codable {
     let marginSummary: MarginSummary
     let crossMarginSummary: MarginSummary
     let crossMaintenanceMarginUsed: String
@@ -42,19 +42,19 @@ struct PerpsState: Decodable {
     }
 }
 
-struct MarginSummary: Decodable {
+struct MarginSummary: Codable {
     let accountValue: String
     let totalNtlPos: String
     let totalRawUsd: String
     let totalMarginUsed: String
 }
 
-struct AssetPosition: Decodable {
+struct AssetPosition: Codable {
     let type: String
     let position: Position
 }
 
-struct Position: Decodable {
+struct Position: Codable {
     let coin: String
     let szi: String
     let entryPx: String?
@@ -67,13 +67,13 @@ struct Position: Decodable {
     let leverage: Leverage
     let cumFunding: CumulativeFunding
 
-    struct Leverage: Decodable {
+    struct Leverage: Codable {
         let type: String
         let value: Int
         let rawUsd: String?
     }
 
-    struct CumulativeFunding: Decodable {
+    struct CumulativeFunding: Codable {
         let allTime: String
         let sinceOpen: String
         let sinceChange: String

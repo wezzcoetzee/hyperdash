@@ -14,7 +14,7 @@ enum PortfolioPeriod: String, CaseIterable, Identifiable {
     }
 }
 
-struct PortfolioPoint: Decodable, Equatable {
+struct PortfolioPoint: Codable, Equatable {
     let date: Date
     let value: Double
 
@@ -30,15 +30,21 @@ struct PortfolioPoint: Decodable, Equatable {
         date = Date(timeIntervalSince1970: ms / 1000)
         value = raw.hlDouble
     }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.unkeyedContainer()
+        try c.encode(date.timeIntervalSince1970 * 1000)
+        try c.encode(String(value))
+    }
 }
 
-struct PortfolioWindow: Decodable, Equatable {
+struct PortfolioWindow: Codable, Equatable {
     let accountValueHistory: [PortfolioPoint]
     let pnlHistory: [PortfolioPoint]
 }
 
 /// Decodes Hyperliquid's `[[periodKey, window], …]` tuple array into a keyed lookup.
-struct PortfolioResponse: Decodable, Equatable {
+struct PortfolioResponse: Codable, Equatable {
     let windows: [String: PortfolioWindow]
 
     init(windows: [String: PortfolioWindow]) { self.windows = windows }
@@ -53,6 +59,16 @@ struct PortfolioResponse: Decodable, Equatable {
             result[key] = window
         }
         windows = result
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var outer = encoder.unkeyedContainer()
+        for key in windows.keys.sorted() {
+            guard let window = windows[key] else { continue }
+            var pair = outer.nestedUnkeyedContainer()
+            try pair.encode(key)
+            try pair.encode(window)
+        }
     }
 
     func accountValueSeries(_ period: PortfolioPeriod) -> [PortfolioPoint] {

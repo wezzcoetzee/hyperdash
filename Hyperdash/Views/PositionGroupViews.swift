@@ -148,7 +148,10 @@ struct PositionGroupDetailView: View {
                     }
                     .listRowBackground(Theme.surface)
                 }
-                let title: String = issues.stale.isEmpty ? "Your positions" : "Your positions · last known"
+                let hasSaved = group.holdings.contains { walletData.isSaved($0.wallet) }
+                let title: String = !issues.stale.isEmpty
+                    ? "Your positions · last known"
+                    : hasSaved ? "Your positions · saved" : "Your positions"
                 Section(title) {
                     PositionGroupRow(group: group)
                 }

@@ -19,7 +19,7 @@ struct DexPosition: Identifiable {
 /// Mids are fetched per DEX and stored that way, because a coin name is only
 /// unique within one DEX. Every USD valuation question is answered here; views
 /// render, never price.
-struct WalletSnapshot {
+struct WalletSnapshot: Codable {
     let perps: PerpsState
     /// Clearinghouse state per builder-deployed DEX, keyed by DEX name. Only
     /// DEXs where this wallet actually holds a position are present.
