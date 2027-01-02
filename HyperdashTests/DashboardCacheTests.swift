@@ -394,4 +394,105 @@ final class DashboardCacheTests: XCTestCase {
         }
         XCTAssertFalse(store.hasData)
     }
+
+    func testPreloadKeepsDataEmptyUntilRestoreThenHydratesFromPreloadedBuffer() async throws {
+        let cache = makeCache()
+        let wallet = Wallet(name: "Main", address: addressA)
+        let savedAt = Date(timeIntervalSince1970: floor(Date().timeIntervalSince1970) - 600)
+        let savedData = try await makeWalletData(address: wallet.address, fetchedAt: savedAt)
+        cache.save([wallet.id: savedData], wallets: [wallet], network: .testnet)
+
+        let store = WalletDataStore(cache: cache)
+        store.preload(wallets: [wallet], network: .testnet)
+
+        // While locked, preloading must not expose wallet data.
+        XCTAssertFalse(store.hasData)
+
+        // Wait briefly for the background preload task to finish, then delete the disk file
+        // to prove `restore` serves from the preloaded buffer without touching disk.
+        try await Task.sleep(for: .milliseconds(100))
+        try FileManager.default.removeItem(at: cache.fileURL(for: .testnet))
+
+        store.restore(wallets: [wallet], network: .testnet)
+        XCTAssertTrue(store.hasData)
+        XCTAssertEqual(store.data[wallet.id]?.value, savedData.value)
+        XCTAssertTrue(store.isSaved(wallet))
+    }
+
+    func testLoadStreamsFastWalletAndDeduplicatesSharedMidsRequests() async throws {
+        actor RequestCounter {
+            var counts: [String: Int] = [:]
+            func record(_ key: String) { counts[key, default: 0] += 1 }
+            func count(for key: String) -> Int { counts[key, default: 0] }
+        }
+
+        struct CountingDelayedTransport: HTTPTransport {
+            let infoFixtures: [String: String]
+            let slowAddress: String
+            let counter: RequestCounter
+
+            func post(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+                let body = request.httpBody
+                    .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+                let type = body["type"] as? String ?? ""
+                let dex = body["dex"] as? String
+                let key = dex.map { "\(type):\($0)" } ?? type
+                await counter.record(key)
+
+                if body["user"] as? String == slowAddress && type == "portfolio" {
+                    try await Task.sleep(for: .milliseconds(180))
+                }
+                let fixture = infoFixtures[key] ?? infoFixtures[type] ?? "{}"
+                let http = HTTPURLResponse(url: request.url!, statusCode: 200,
+                                           httpVersion: nil, headerFields: nil)!
+                return (Data(fixture.utf8), http)
+            }
+        }
+
+        let cache = makeCache()
+        let fastWallet = Wallet(name: "Fast", address: addressA)
+        let slowWallet = Wallet(name: "Slow", address: addressB)
+        let savedAt = Date().addingTimeInterval(-300)
+        let savedFast = try await makeWalletData(address: fastWallet.address, fetchedAt: savedAt, includeBuilder: true)
+        let savedSlow = try await makeWalletData(address: slowWallet.address, fetchedAt: savedAt, includeBuilder: true)
+        cache.save([fastWallet.id: savedFast, slowWallet.id: savedSlow], wallets: [fastWallet, slowWallet], network: .testnet)
+
+        let counter = RequestCounter()
+        let fixtures: [String: String] = [
+            "clearinghouseState": Fixtures.flatPerps,
+            "spotClearinghouseState": Fixtures.spotWithPURR,
+            "frontendOpenOrders": "[]",
+            "allMids": #"{"ETH": "2000.0", "@1": "0.5"}"#,
+            "spotMeta": Fixtures.spotMeta,
+            "portfolio": Fixtures.portfolio,
+            "userAbstraction": #""standard""#,
+            "perpDexs": Fixtures.perpDexs,
+            "clearinghouseState:xyz": Fixtures.xyzPerps,
+            "allMids:xyz": #"{"AAPL": "200.0"}"#
+        ]
+        let session = HyperliquidSession(
+            network: .testnet,
+            transport: CountingDelayedTransport(infoFixtures: fixtures, slowAddress: slowWallet.address, counter: counter)
+        )
+
+        let store = WalletDataStore(cache: cache)
+        store.restore(wallets: [fastWallet, slowWallet], network: .testnet)
+
+        var sawFastLiveWhileSlowStillSaved = false
+        let cancellable = store.$savedIDs.sink { saved in
+            if !saved.contains(fastWallet.id) && saved.contains(slowWallet.id) {
+                sawFastLiveWhileSlowStillSaved = true
+            }
+        }
+        await store.load(wallets: [fastWallet, slowWallet], session: session)
+        _ = cancellable
+
+        XCTAssertTrue(sawFastLiveWhileSlowStillSaved)
+        XCTAssertEqual(store.state, .loaded)
+        XCTAssertTrue(store.savedIDs.isEmpty)
+        let coreMidsCalls = await counter.count(for: "allMids")
+        let xyzMidsCalls = await counter.count(for: "allMids:xyz")
+        XCTAssertEqual(coreMidsCalls, 1)
+        XCTAssertEqual(xyzMidsCalls, 1)
+    }
 }

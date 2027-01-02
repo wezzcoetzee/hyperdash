@@ -5,7 +5,7 @@ struct DashboardView: View {
     @EnvironmentObject private var store: WalletStore
     @EnvironmentObject private var expiryStore: AgentKeyExpiryStore
     @EnvironmentObject private var walletData: WalletDataStore
-    @StateObject private var model = DashboardViewModel()
+    @EnvironmentObject private var model: DashboardViewModel
 
     var body: some View {
         NavigationStack {
@@ -55,12 +55,6 @@ struct DashboardView: View {
             .task(id: reloadKey) {
                 await expiryStore.refresh(wallets: store.wallets, session: settings.session,
                                           keyProvider: store.agentKey)
-            }
-            .onReceive(walletData.$data) { data in
-                model.update(wallets: store.wallets, data: data)
-            }
-            .onChange(of: store.wallets) { _, wallets in
-                model.update(wallets: wallets, data: walletData.data)
             }
         }
     }

@@ -3,7 +3,7 @@ import Foundation
 /// Persists each network's latest successful wallet snapshots and portfolios
 /// locally for immediate display on relaunch. Stores public account data only
 /// (never agent keys) with complete file protection and backup exclusion.
-struct DashboardCache {
+struct DashboardCache: @unchecked Sendable {
     private struct Envelope: Codable {
         static let currentVersion = 1
         let version: Int
